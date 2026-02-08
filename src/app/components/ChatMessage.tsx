@@ -23,6 +23,7 @@ interface ChatMessageProps {
   isLoading?: boolean;
   actionRequestsMap?: Map<string, ActionRequest>;
   reviewConfigsMap?: Map<string, ReviewConfig>;
+  isAskUserQuestionsInterrupt?: boolean;
   ui?: any[];
   stream?: any;
   onResumeInterrupt?: (value: any) => void;
@@ -36,6 +37,7 @@ export const ChatMessage = React.memo<ChatMessageProps>(
     isLoading,
     actionRequestsMap,
     reviewConfigsMap,
+    isAskUserQuestionsInterrupt,
     ui,
     stream,
     onResumeInterrupt,
@@ -131,6 +133,9 @@ export const ChatMessage = React.memo<ChatMessageProps>(
                 );
                 const actionRequest = actionRequestsMap?.get(toolCall.name);
                 const reviewConfig = reviewConfigsMap?.get(toolCall.name);
+                const isAskUserQuestions =
+                  isAskUserQuestionsInterrupt &&
+                  toolCall.name === "ask_user_questions";
                 return (
                   <ToolCallBox
                     key={toolCall.id}
@@ -140,6 +145,7 @@ export const ChatMessage = React.memo<ChatMessageProps>(
                     graphId={graphId}
                     actionRequest={actionRequest}
                     reviewConfig={reviewConfig}
+                    isAskUserQuestions={isAskUserQuestions}
                     onResume={onResumeInterrupt}
                     isLoading={isLoading}
                   />

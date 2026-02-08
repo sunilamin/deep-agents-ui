@@ -245,6 +245,10 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
     );
   }, [interrupt]);
 
+  const isAskUserQuestionsInterrupt = useMemo(() => {
+    return interrupt?.value === "ask_user_questions";
+  }, [interrupt]);
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <div
@@ -277,6 +281,11 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                     }
                     reviewConfigsMap={
                       isLastMessage ? reviewConfigsMap : undefined
+                    }
+                    isAskUserQuestionsInterrupt={
+                      isLastMessage
+                        ? isAskUserQuestionsInterrupt
+                        : false
                     }
                     ui={messageUi}
                     stream={stream}

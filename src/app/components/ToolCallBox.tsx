@@ -12,6 +12,7 @@ import { ToolCall, ActionRequest, ReviewConfig } from "@/app/types/types";
 import { cn } from "@/lib/utils";
 import { LoadExternalComponent } from "@langchain/langgraph-sdk/react-ui";
 import { ToolApprovalInterrupt } from "@/app/components/ToolApprovalInterrupt";
+import { UserQuestionsInterrupt } from "@/app/components/UserQuestionsInterrupt";
 
 const PREVIEW_LINES = 3;
 
@@ -72,6 +73,7 @@ interface ToolCallBoxProps {
   graphId?: string;
   actionRequest?: ActionRequest;
   reviewConfig?: ReviewConfig;
+  isAskUserQuestions?: boolean;
   onResume?: (value: any) => void;
   isLoading?: boolean;
 }
@@ -84,11 +86,12 @@ export const ToolCallBox = React.memo<ToolCallBoxProps>(
     graphId,
     actionRequest,
     reviewConfig,
+    isAskUserQuestions,
     onResume,
     isLoading,
   }) => {
     const [isExpanded, setIsExpanded] = useState(
-      () => !!uiComponent || !!actionRequest
+      () => !!uiComponent || !!actionRequest || !!isAskUserQuestions
     );
     const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -173,7 +176,9 @@ export const ToolCallBox = React.memo<ToolCallBoxProps>(
 
     // GenUI or approval interrupt — these render their own full UI
     const hasSpecialUI =
-      (uiComponent && stream && graphId) || (actionRequest && onResume);
+      (uiComponent && stream && graphId) ||
+      (actionRequest && onResume) ||
+      (isAskUserQuestions && onResume);
 
     return (
       <div
@@ -268,6 +273,15 @@ export const ToolCallBox = React.memo<ToolCallBoxProps>(
                       args,
                       result: result ?? "No Result Yet",
                     }}
+                  />
+                </div>
+              ) : isAskUserQuestions && onResume ? (
+                <div className="mt-2">
+                  <UserQuestionsInterrupt
+                    context={(args as any).context ?? ""}
+                    questions={(args as any).questions ?? []}
+                    onResume={onResume}
+                    isLoading={isLoading}
                   />
                 </div>
               ) : actionRequest && onResume ? (

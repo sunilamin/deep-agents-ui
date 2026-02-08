@@ -102,10 +102,8 @@ export function useChat({
     }
   }, [pendingMessage, sendMessage, onPendingMessageConsumed]);
 
-  // Refresh artifacts when a "write*" tool call completes.
-  // Tool names live on AI message tool_calls; results are separate "tool" messages
-  // matched by tool_call_id. We build a name map from AI messages, then detect
-  // new tool result messages whose corresponding call name starts with "write".
+  // Refresh artifacts when any tool call completes.
+  // We track seen tool result IDs to avoid duplicate triggers.
   const seenToolResultIds = useRef(new Set<string>());
   // Clear seen tool IDs when switching threads
   useEffect(() => {
@@ -114,33 +112,13 @@ export function useChat({
   const onArtifactsChangedRef = useRef(onArtifactsChanged);
   onArtifactsChangedRef.current = onArtifactsChanged;
   useEffect(() => {
-    // Build map: tool_call_id → tool name from AI messages
-    const toolCallNames = new Map<string, string>();
-    for (const msg of stream.messages) {
-      if (msg.type !== "ai") continue;
-      const calls =
-        (msg as any).additional_kwargs?.tool_calls ??
-        (msg as any).tool_calls ??
-        (Array.isArray(msg.content)
-          ? msg.content.filter((b: any) => b.type === "tool_use")
-          : []);
-      for (const tc of calls) {
-        const id = tc.id;
-        const name = tc.function?.name || tc.name || tc.type || "";
-        if (id && name) toolCallNames.set(id, name);
-      }
-    }
-
     let triggered = false;
     for (const msg of stream.messages) {
       if (msg.type !== "tool") continue;
       const toolCallId = (msg as any).tool_call_id;
       if (!toolCallId || seenToolResultIds.current.has(toolCallId)) continue;
       seenToolResultIds.current.add(toolCallId);
-      const name = toolCallNames.get(toolCallId) ?? "";
-      if (name.toLowerCase().startsWith("write")) {
-        triggered = true;
-      }
+      triggered = true;
     }
     if (triggered) {
       onArtifactsChangedRef.current?.();
