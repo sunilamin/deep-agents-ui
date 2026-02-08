@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useStream } from "@langchain/langgraph-sdk/react";
 import {
   type Message,
@@ -23,16 +23,32 @@ export type StateType = {
     page_content?: string;
   };
   ui?: any;
+  metadata?: {
+    xdr_env?: string;
+    xdr_tenant_uid?: string;
+    xdr_chain_id?: string;
+    input_dir?: string;
+  };
 };
 
 export function useChat({
   activeAssistant,
   onHistoryRevalidate,
   thread,
+  pendingInput,
+  onPendingInputConsumed,
+  pendingMessage,
+  onPendingMessageConsumed,
+  onArtifactsChanged,
 }: {
   activeAssistant: Assistant | null;
   onHistoryRevalidate?: () => void;
   thread?: UseStreamThread<StateType>;
+  pendingInput?: StateType["metadata"] | null;
+  onPendingInputConsumed?: () => void;
+  pendingMessage?: string | null;
+  onPendingMessageConsumed?: () => void;
+  onArtifactsChanged?: () => void;
 }) {
   const [threadId, setThreadId] = useQueryState("threadId");
   const client = useClient();
@@ -56,20 +72,76 @@ export function useChat({
   const sendMessage = useCallback(
     (content: string) => {
       const newMessage: Message = { id: uuidv4(), type: "human", content };
-      stream.submit(
-        { messages: [newMessage] },
-        {
-          optimisticValues: (prev) => ({
-            messages: [...(prev.messages ?? []), newMessage],
-          }),
-          config: { ...(activeAssistant?.config ?? {}), recursion_limit: 100 },
-        }
-      );
+      const values: Partial<StateType> = { messages: [newMessage] };
+      if (pendingInput) {
+        values.metadata = pendingInput;
+        onPendingInputConsumed?.();
+      }
+      stream.submit(values, {
+        optimisticValues: (prev) => ({
+          messages: [...(prev.messages ?? []), newMessage],
+        }),
+        config: { ...(activeAssistant?.config ?? {}), recursion_limit: 100 },
+      });
       // Update thread list immediately when sending a message
       onHistoryRevalidate?.();
     },
-    [stream, activeAssistant?.config, onHistoryRevalidate]
+    [stream, activeAssistant?.config, onHistoryRevalidate, pendingInput, onPendingInputConsumed]
   );
+
+  // Auto-send pending message (e.g. after new thread dialog)
+  const pendingMessageSent = useRef(false);
+  useEffect(() => {
+    if (pendingMessage && !pendingMessageSent.current) {
+      pendingMessageSent.current = true;
+      sendMessage(pendingMessage);
+      onPendingMessageConsumed?.();
+    }
+    if (!pendingMessage) {
+      pendingMessageSent.current = false;
+    }
+  }, [pendingMessage, sendMessage, onPendingMessageConsumed]);
+
+  // Refresh artifacts when a "write*" tool call completes.
+  // Tool names live on AI message tool_calls; results are separate "tool" messages
+  // matched by tool_call_id. We build a name map from AI messages, then detect
+  // new tool result messages whose corresponding call name starts with "write".
+  const seenToolResultIds = useRef(new Set<string>());
+  const onArtifactsChangedRef = useRef(onArtifactsChanged);
+  onArtifactsChangedRef.current = onArtifactsChanged;
+  useEffect(() => {
+    // Build map: tool_call_id → tool name from AI messages
+    const toolCallNames = new Map<string, string>();
+    for (const msg of stream.messages) {
+      if (msg.type !== "ai") continue;
+      const calls =
+        (msg as any).additional_kwargs?.tool_calls ??
+        (msg as any).tool_calls ??
+        (Array.isArray(msg.content)
+          ? msg.content.filter((b: any) => b.type === "tool_use")
+          : []);
+      for (const tc of calls) {
+        const id = tc.id;
+        const name = tc.function?.name || tc.name || tc.type || "";
+        if (id && name) toolCallNames.set(id, name);
+      }
+    }
+
+    let triggered = false;
+    for (const msg of stream.messages) {
+      if (msg.type !== "tool") continue;
+      const toolCallId = (msg as any).tool_call_id;
+      if (!toolCallId || seenToolResultIds.current.has(toolCallId)) continue;
+      seenToolResultIds.current.add(toolCallId);
+      const name = toolCallNames.get(toolCallId) ?? "";
+      if (name.toLowerCase().startsWith("write")) {
+        triggered = true;
+      }
+    }
+    if (triggered) {
+      onArtifactsChangedRef.current?.();
+    }
+  }, [stream.messages]);
 
   const runSingleStep = useCallback(
     (

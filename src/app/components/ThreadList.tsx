@@ -82,7 +82,7 @@ function StatusFilterItem({
 function ErrorState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center">
-      <p className="text-sm text-red-600">Failed to load threads</p>
+      <p className="text-sm text-red-600">Failed to load investigations</p>
       <p className="mt-1 text-xs text-muted-foreground">{message}</p>
     </div>
   );
@@ -105,7 +105,7 @@ function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center">
       <MessageSquare className="mb-2 h-12 w-12 text-gray-300" />
-      <p className="text-sm text-muted-foreground">No threads found</p>
+      <p className="text-sm text-muted-foreground">No investigations found</p>
     </div>
   );
 }
@@ -210,7 +210,7 @@ export function ThreadList({
     <div className="absolute inset-0 flex flex-col">
       {/* Header with title, filter, and close button */}
       <div className="grid flex-shrink-0 grid-cols-[1fr_auto] items-center gap-3 border-b border-border p-4">
-        <h2 className="text-lg font-semibold tracking-tight">Threads</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Investigations</h2>
         <div className="flex items-center gap-2">
           <Select
             value={statusFilter}
@@ -262,7 +262,7 @@ export function ThreadList({
               size="icon"
               onClick={onClose}
               className="h-8 w-8"
-              aria-label="Close threads sidebar"
+              aria-label="Close investigations sidebar"
             >
               <X className="h-4 w-4" />
             </Button>
@@ -334,6 +334,31 @@ export function ThreadList({
                               />
                             </div>
                           </div>
+                          {/* Input fields */}
+                          {thread.input && (
+                            <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
+                              {thread.input.xdr_env && (
+                                <span className="text-xs text-muted-foreground">
+                                  <span className="font-medium">env:</span> {thread.input.xdr_env}
+                                </span>
+                              )}
+                              {thread.input.xdr_tenant_uid && (
+                                <span className="text-xs text-muted-foreground">
+                                  <span className="font-medium">tenant:</span> {thread.input.xdr_tenant_uid}
+                                </span>
+                              )}
+                              {thread.input.xdr_chain_id && (
+                                <span className="text-xs text-muted-foreground">
+                                  <span className="font-medium">chain:</span> {thread.input.xdr_chain_id}
+                                </span>
+                              )}
+                              {thread.input.input_dir && (
+                                <span className="text-xs text-muted-foreground">
+                                  <span className="font-medium">dir:</span> {thread.input.input_dir}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </button>
                     ))}

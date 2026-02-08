@@ -7,7 +7,7 @@ import { ConfigDialog } from "@/app/components/ConfigDialog";
 import { Button } from "@/components/ui/button";
 import { Assistant } from "@langchain/langgraph-sdk";
 import { ClientProvider, useClient } from "@/providers/ClientProvider";
-import { Settings, MessagesSquare, SquarePen } from "lucide-react";
+import { Settings, MessagesSquare, SquarePen, Database } from "lucide-react";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -16,6 +16,11 @@ import {
 import { ThreadList } from "@/app/components/ThreadList";
 import { ChatProvider } from "@/providers/ChatProvider";
 import { ChatInterface } from "@/app/components/ChatInterface";
+import { StorePanel } from "@/app/components/StorePanel";
+import {
+  NewThreadDialog,
+  type NewThreadMetadata,
+} from "@/app/components/NewThreadDialog";
 
 interface HomePageInnerProps {
   config: StandaloneConfig;
@@ -33,10 +38,20 @@ function HomePageInner({
   const client = useClient();
   const [threadId, setThreadId] = useQueryState("threadId");
   const [sidebar, setSidebar] = useQueryState("sidebar");
+  const [storePanel, setStorePanel] = useQueryState("storePanel");
 
   const [mutateThreads, setMutateThreads] = useState<(() => void) | null>(null);
   const [interruptCount, setInterruptCount] = useState(0);
   const [assistant, setAssistant] = useState<Assistant | null>(null);
+  const [newThreadDialogOpen, setNewThreadDialogOpen] = useState(false);
+  const [pendingInput, setPendingInput] = useState<NewThreadMetadata | null>(null);
+  const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [artifactsRefreshKey, setArtifactsRefreshKey] = useState(0);
+
+  // Refresh artifacts panel whenever the active thread changes
+  useEffect(() => {
+    setArtifactsRefreshKey((k) => k + 1);
+  }, [threadId]);
 
   const fetchAssistant = useCallback(async () => {
     const isUUID =
@@ -110,26 +125,19 @@ function HomePageInner({
         onSave={handleSaveConfig}
         initialConfig={config}
       />
+      <NewThreadDialog
+        open={newThreadDialogOpen}
+        onOpenChange={setNewThreadDialogOpen}
+        onSubmit={(metadata) => {
+          setPendingInput(metadata);
+          setPendingMessage("run quick review");
+          setThreadId(null);
+        }}
+      />
       <div className="flex h-screen flex-col">
         <header className="flex h-16 items-center justify-between border-b border-border px-6">
           <div className="flex items-center gap-4">
-            <h1 className="text-xl font-semibold">Deep Agent UI</h1>
-            {!sidebar && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setSidebar("1")}
-                className="rounded-md border border-border bg-card p-3 text-foreground hover:bg-accent"
-              >
-                <MessagesSquare className="mr-2 h-4 w-4" />
-                Threads
-                {interruptCount > 0 && (
-                  <span className="ml-2 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] text-destructive-foreground">
-                    {interruptCount}
-                  </span>
-                )}
-              </Button>
-            )}
+            <h1 className="text-xl font-semibold">Helios</h1>
           </div>
           <div className="flex items-center gap-2">
             <div className="text-sm text-muted-foreground">
@@ -145,14 +153,34 @@ function HomePageInner({
               Settings
             </Button>
             <Button
+              variant={storePanel !== "0" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setStorePanel(storePanel !== "0" ? "0" : null)}
+            >
+              <Database className="mr-2 h-4 w-4" />
+              Artifacts
+            </Button>
+            <Button
+              variant={sidebar ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSidebar(sidebar ? null : "1")}
+            >
+              <MessagesSquare className="mr-2 h-4 w-4" />
+              Investigations
+              {interruptCount > 0 && (
+                <span className="ml-2 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] text-destructive-foreground">
+                  {interruptCount}
+                </span>
+              )}
+            </Button>
+            <Button
               variant="outline"
               size="sm"
-              onClick={() => setThreadId(null)}
-              disabled={!threadId}
+              onClick={() => setNewThreadDialogOpen(true)}
               className="border-[#2F6868] bg-[#2F6868] text-white hover:bg-[#2F6868]/80"
             >
               <SquarePen className="mr-2 h-4 w-4" />
-              New Thread
+              New Investigation
             </Button>
           </div>
         </header>
@@ -192,10 +220,30 @@ function HomePageInner({
               <ChatProvider
                 activeAssistant={assistant}
                 onHistoryRevalidate={() => mutateThreads?.()}
+                pendingInput={pendingInput}
+                onPendingInputConsumed={() => setPendingInput(null)}
+                pendingMessage={pendingMessage}
+                onPendingMessageConsumed={() => setPendingMessage(null)}
+                onArtifactsChanged={() => setArtifactsRefreshKey((k) => k + 1)}
               >
                 <ChatInterface assistant={assistant} />
               </ChatProvider>
             </ResizablePanel>
+
+            {storePanel !== "0" && (
+              <>
+                <ResizableHandle />
+                <ResizablePanel
+                  id="store"
+                  order={3}
+                  defaultSize={25}
+                  minSize={15}
+                  className="relative min-w-[300px]"
+                >
+                  <StorePanel threadId={threadId} refreshKey={artifactsRefreshKey} onClose={() => setStorePanel("0")} />
+                </ResizablePanel>
+              </>
+            )}
           </ResizablePanelGroup>
         </div>
       </div>
@@ -247,7 +295,7 @@ function HomePageContent() {
         />
         <div className="flex h-screen items-center justify-center">
           <div className="text-center">
-            <h1 className="text-2xl font-bold">Welcome to Standalone Chat</h1>
+            <h1 className="text-2xl font-bold">Welcome to Helios</h1>
             <p className="mt-2 text-muted-foreground">
               Configure your deployment to get started
             </p>

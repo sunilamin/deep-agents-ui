@@ -10,6 +10,12 @@ export interface ThreadItem {
   title: string;
   description: string;
   assistantId?: string;
+  input?: {
+    xdr_env?: string;
+    xdr_tenant_uid?: string;
+    xdr_chain_id?: string;
+    input_dir?: string;
+  };
 }
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -88,6 +94,7 @@ export function useThreads(props: {
       return threads.map((thread): ThreadItem => {
         let title = "Untitled Thread";
         let description = "";
+        let input: ThreadItem["input"];
 
         try {
           if (thread.values && typeof thread.values === "object") {
@@ -112,6 +119,9 @@ export function useThreads(props: {
                   : firstAiMessage.content[0]?.text || "";
               description = content.slice(0, 100);
             }
+            if (values.input) {
+              input = values.input;
+            }
           }
         } catch {
           // Fallback to thread ID
@@ -125,6 +135,7 @@ export function useThreads(props: {
           title,
           description,
           assistantId,
+          input,
         };
       });
     },

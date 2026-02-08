@@ -10,6 +10,11 @@ interface ChatProviderProps {
   activeAssistant: Assistant | null;
   onHistoryRevalidate?: () => void;
   thread?: UseStreamThread<StateType>;
+  pendingInput?: StateType["metadata"] | null;
+  onPendingInputConsumed?: () => void;
+  pendingMessage?: string | null;
+  onPendingMessageConsumed?: () => void;
+  onArtifactsChanged?: () => void;
 }
 
 export function ChatProvider({
@@ -17,8 +22,22 @@ export function ChatProvider({
   activeAssistant,
   onHistoryRevalidate,
   thread,
+  pendingInput,
+  onPendingInputConsumed,
+  pendingMessage,
+  onPendingMessageConsumed,
+  onArtifactsChanged,
 }: ChatProviderProps) {
-  const chat = useChat({ activeAssistant, onHistoryRevalidate, thread });
+  const chat = useChat({
+    activeAssistant,
+    onHistoryRevalidate,
+    thread,
+    pendingInput,
+    onPendingInputConsumed,
+    pendingMessage,
+    onPendingMessageConsumed,
+    onArtifactsChanged,
+  });
   return <ChatContext.Provider value={chat}>{children}</ChatContext.Provider>;
 }
 
