@@ -11,11 +11,11 @@ import React, {
 import { Button } from "@/components/ui/button";
 import {
   Square,
-  ArrowUp,
   CheckCircle,
   Clock,
   Circle,
   FileIcon,
+  Loader2,
 } from "lucide-react";
 import { ChatMessage } from "@/app/components/ChatMessage";
 import type {
@@ -95,6 +95,10 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
       if (!messageText || isLoading || submitDisabled) return;
       sendMessage(messageText);
       setInput("");
+      // Reset textarea height after clearing
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
     },
     [input, isLoading, sendMessage, setInput, submitDisabled]
   );
@@ -281,6 +285,15 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                   />
                 );
               })}
+              {isLoading && (
+                <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2
+                    size={14}
+                    className="animate-spin"
+                  />
+                  <span>Agent is working…</span>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -502,39 +515,38 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
           )}
           <form
             onSubmit={handleSubmit}
-            className="flex flex-col"
+            className="flex items-end gap-2 px-3 py-2"
           >
+            <span className="select-none pb-[3px] font-mono text-sm text-muted-foreground">
+              &gt;
+            </span>
             <textarea
               ref={textareaRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                // Auto-resize: reset height then set to scrollHeight
+                e.target.style.height = "auto";
+                e.target.style.height = e.target.scrollHeight + "px";
+              }}
               onKeyDown={handleKeyDown}
-              placeholder={isLoading ? "Running..." : "Write your message..."}
-              className="font-inherit field-sizing-content flex-1 resize-none border-0 bg-transparent px-[18px] pb-[13px] pt-[14px] text-sm leading-7 text-primary outline-none placeholder:text-tertiary"
+              placeholder=""
+              className="font-inherit field-sizing-content flex-1 resize-none border-0 bg-transparent py-0 text-sm leading-7 text-primary outline-none placeholder:text-tertiary"
+              style={{ overflow: "hidden" }}
               rows={1}
             />
-            <div className="flex justify-between gap-2 p-3">
-              <div className="flex justify-end gap-2">
-                <Button
-                  type={isLoading ? "button" : "submit"}
-                  variant={isLoading ? "destructive" : "default"}
-                  onClick={isLoading ? stopStream : handleSubmit}
-                  disabled={!isLoading && (submitDisabled || !input.trim())}
-                >
-                  {isLoading ? (
-                    <>
-                      <Square size={14} />
-                      <span>Stop</span>
-                    </>
-                  ) : (
-                    <>
-                      <ArrowUp size={18} />
-                      <span>Send</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
+            {isLoading && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={stopStream}
+                className="shrink-0"
+              >
+                <Square size={12} />
+                <span className="ml-1">Stop</span>
+              </Button>
+            )}
           </form>
         </div>
       </div>

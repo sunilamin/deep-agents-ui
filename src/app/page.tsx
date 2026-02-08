@@ -212,38 +212,38 @@ function HomePageInner({
               </>
             )}
 
-            <ResizablePanel
-              id="chat"
-              className="relative flex flex-col"
-              order={2}
+            <ChatProvider
+              activeAssistant={assistant}
+              onHistoryRevalidate={() => mutateThreads?.()}
+              pendingInput={pendingInput}
+              onPendingInputConsumed={() => setPendingInput(null)}
+              pendingMessage={pendingMessage}
+              onPendingMessageConsumed={() => setPendingMessage(null)}
+              onArtifactsChanged={() => setArtifactsRefreshKey((k) => k + 1)}
             >
-              <ChatProvider
-                activeAssistant={assistant}
-                onHistoryRevalidate={() => mutateThreads?.()}
-                pendingInput={pendingInput}
-                onPendingInputConsumed={() => setPendingInput(null)}
-                pendingMessage={pendingMessage}
-                onPendingMessageConsumed={() => setPendingMessage(null)}
-                onArtifactsChanged={() => setArtifactsRefreshKey((k) => k + 1)}
+              <ResizablePanel
+                id="chat"
+                className="relative flex flex-col"
+                order={2}
               >
                 <ChatInterface assistant={assistant} />
-              </ChatProvider>
-            </ResizablePanel>
+              </ResizablePanel>
 
-            {storePanel !== "0" && (
-              <>
-                <ResizableHandle />
-                <ResizablePanel
-                  id="store"
-                  order={3}
-                  defaultSize={25}
-                  minSize={15}
-                  className="relative min-w-[300px]"
-                >
-                  <StorePanel threadId={threadId} refreshKey={artifactsRefreshKey} onClose={() => setStorePanel("0")} />
-                </ResizablePanel>
-              </>
-            )}
+              {storePanel !== "0" && (
+                <>
+                  <ResizableHandle />
+                  <ResizablePanel
+                    id="store"
+                    order={3}
+                    defaultSize={25}
+                    minSize={15}
+                    className="relative min-w-[300px]"
+                  >
+                    <StorePanel threadId={threadId} refreshKey={artifactsRefreshKey} onClose={() => setStorePanel("0")} />
+                  </ResizablePanel>
+                </>
+              )}
+            </ChatProvider>
           </ResizablePanelGroup>
         </div>
       </div>

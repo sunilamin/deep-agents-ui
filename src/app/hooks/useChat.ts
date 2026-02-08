@@ -107,6 +107,10 @@ export function useChat({
   // matched by tool_call_id. We build a name map from AI messages, then detect
   // new tool result messages whose corresponding call name starts with "write".
   const seenToolResultIds = useRef(new Set<string>());
+  // Clear seen tool IDs when switching threads
+  useEffect(() => {
+    seenToolResultIds.current.clear();
+  }, [threadId]);
   const onArtifactsChangedRef = useRef(onArtifactsChanged);
   onArtifactsChangedRef.current = onArtifactsChanged;
   useEffect(() => {
@@ -217,17 +221,21 @@ export function useChat({
     stream.stop();
   }, [stream]);
 
+  // When threadId is null (new investigation, no thread yet), return empty
+  // state so stale values from the previous thread don't leak into the UI.
+  const hasThread = !!threadId;
+
   return {
     stream,
-    todos: stream.values.todos ?? [],
-    files: stream.values.files ?? {},
-    email: stream.values.email,
-    ui: stream.values.ui,
+    todos: hasThread ? (stream.values.todos ?? []) : [],
+    files: hasThread ? (stream.values.files ?? {}) : {},
+    email: hasThread ? stream.values.email : undefined,
+    ui: hasThread ? stream.values.ui : undefined,
     setFiles,
-    messages: stream.messages,
+    messages: hasThread ? stream.messages : [],
     isLoading: stream.isLoading,
     isThreadLoading: stream.isThreadLoading,
-    interrupt: stream.interrupt,
+    interrupt: hasThread ? stream.interrupt : undefined,
     getMessagesMetadata: stream.getMessagesMetadata,
     sendMessage,
     runSingleStep,

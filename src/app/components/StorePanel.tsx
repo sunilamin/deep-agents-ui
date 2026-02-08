@@ -8,12 +8,17 @@ import {
   ChevronDown,
   File,
   Folder,
+  CheckCircle,
+  Clock,
+  Circle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useClient } from "@/providers/ClientProvider";
+import { useChatContext } from "@/providers/ChatProvider";
+import type { TodoItem } from "@/app/types/types";
 
 interface StorePanelProps {
   threadId: string | null;
@@ -172,10 +177,24 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+// --- Todo status icon ---
+
+function TodoStatusIcon({ status }: { status: TodoItem["status"] }) {
+  switch (status) {
+    case "completed":
+      return <CheckCircle size={14} className="text-success/80 shrink-0" />;
+    case "in_progress":
+      return <Clock size={14} className="text-warning/80 shrink-0" />;
+    default:
+      return <Circle size={14} className="text-tertiary/70 shrink-0" />;
+  }
+}
+
 // --- Main component ---
 
 export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
   const client = useClient();
+  const { todos } = useChatContext();
   const [items, setItems] = useState<Array<{ key: string }> | null>(null);
   const [namespace, setNamespace] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -263,15 +282,14 @@ export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
 
   return (
     <div className="absolute inset-0 flex flex-col">
-      {/* Header */}
-      <div className="flex flex-shrink-0 items-center justify-between border-b border-border p-4">
-        <h2 className="text-lg font-semibold tracking-tight">Artifacts</h2>
+      {/* Close button */}
+      <div className="absolute right-2 top-2 z-10">
         <Button
           variant="ghost"
           size="icon"
           onClick={onClose}
           className="h-8 w-8 flex-shrink-0"
-          aria-label="Close artifacts panel"
+          aria-label="Close panel"
         >
           <X className="h-4 w-4" />
         </Button>
@@ -283,7 +301,54 @@ export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
 
       {threadId && (
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* File tree — top section */}
+          {/* Tasks panel */}
+          <div className="flex flex-shrink-0 flex-col border-b border-border">
+            <div className="flex items-center justify-between p-4 pb-2">
+              <h2 className="text-lg font-semibold tracking-tight">
+                Plan
+                {todos.length > 0 && (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    {todos.filter((t) => t.status === "completed").length}/{todos.length}
+                  </span>
+                )}
+              </h2>
+            </div>
+            {todos.length === 0 ? (
+              <p className="px-4 pb-3 text-xs text-muted-foreground">
+                No tasks yet
+              </p>
+            ) : (
+              <ScrollArea style={{ maxHeight: "30vh" }}>
+                <div className="px-4 pb-3 space-y-1">
+                  {todos.map((todo, i) => (
+                    <div
+                      key={todo.id ?? i}
+                      className="flex items-start gap-2 py-0.5"
+                    >
+                      <TodoStatusIcon status={todo.status} />
+                      <span
+                        className={cn(
+                          "text-xs leading-5 break-words",
+                          todo.status === "completed"
+                            ? "text-muted-foreground line-through"
+                            : "text-foreground"
+                        )}
+                      >
+                        {todo.content}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            )}
+          </div>
+
+          {/* Artifacts panel */}
+          <div className="flex items-center p-4 pb-2">
+            <h2 className="text-lg font-semibold tracking-tight">Artifacts</h2>
+          </div>
+
+          {/* File tree */}
           <ScrollArea
             className="flex-shrink-0 border-b border-border"
             style={{ maxHeight: "40%" }}
@@ -362,8 +427,12 @@ export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
                       };
                       if (Array.isArray(content) && content.length > 0) {
                         try {
-                          const parsed = JSON.parse(content[0]);
-                          return JSON.stringify(stripNulls(parsed), null, 2);
+                          // Try to parse each element as JSON (JSONL format)
+                          const lines = content.map((line: string) => {
+                            const parsed = JSON.parse(line);
+                            return JSON.stringify(stripNulls(parsed), null, 2);
+                          });
+                          return lines.join("\n");
                         } catch {
                           return content.join("\n");
                         }
