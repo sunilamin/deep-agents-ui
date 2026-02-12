@@ -199,21 +199,22 @@ export function useChat({
     stream.stop();
   }, [stream]);
 
-  // When threadId is null (new investigation, no thread yet), return empty
-  // state so stale values from the previous thread don't leak into the UI.
-  const hasThread = !!threadId;
+  // When threadId is null (new investigation) or the stream is still loading
+  // the new thread's state, return empty values so stale data from the
+  // previous thread doesn't leak into the UI.
+  const threadReady = !!threadId && !stream.isThreadLoading;
 
   return {
     stream,
-    todos: hasThread ? (stream.values.todos ?? []) : [],
-    files: hasThread ? (stream.values.files ?? {}) : {},
-    email: hasThread ? stream.values.email : undefined,
-    ui: hasThread ? stream.values.ui : undefined,
+    todos: threadReady ? (stream.values.todos ?? []) : [],
+    files: threadReady ? (stream.values.files ?? {}) : {},
+    email: threadReady ? stream.values.email : undefined,
+    ui: threadReady ? stream.values.ui : undefined,
     setFiles,
-    messages: hasThread ? stream.messages : [],
+    messages: threadReady ? stream.messages : [],
     isLoading: stream.isLoading,
     isThreadLoading: stream.isThreadLoading,
-    interrupt: hasThread ? stream.interrupt : undefined,
+    interrupt: threadReady ? stream.interrupt : undefined,
     getMessagesMetadata: stream.getMessagesMetadata,
     sendMessage,
     runSingleStep,

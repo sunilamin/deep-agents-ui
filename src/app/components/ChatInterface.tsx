@@ -478,7 +478,10 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                   >
                     {metaOpen === "tasks" &&
                       Object.entries(groupedTodos)
-                        .filter(([_, todos]) => todos.length > 0)
+                        .filter(
+                          ([status, todos]) =>
+                            todos.length > 0 && status !== "completed"
+                        )
                         .map(([status, todos]) => (
                           <div
                             key={status}
