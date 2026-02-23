@@ -6,20 +6,17 @@ import React, {
   useCallback,
   useMemo,
   FormEvent,
-  Fragment,
 } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Square,
   CheckCircle,
-  Clock,
   Circle,
   FileIcon,
   Loader2,
 } from "lucide-react";
 import { ChatMessage } from "@/app/components/ChatMessage";
 import type {
-  TodoItem,
   ToolCall,
   ActionRequest,
   ReviewConfig,
@@ -30,36 +27,11 @@ import { useChatContext } from "@/providers/ChatProvider";
 import { cn } from "@/lib/utils";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { FilesPopover } from "@/app/components/TasksFilesSidebar";
+import { ActionPlanProgress } from "@/app/components/ActionPlanProgress";
 
 interface ChatInterfaceProps {
   assistant: Assistant | null;
 }
-
-const getStatusIcon = (status: TodoItem["status"], className?: string) => {
-  switch (status) {
-    case "completed":
-      return (
-        <CheckCircle
-          size={16}
-          className={cn("text-success/80", className)}
-        />
-      );
-    case "in_progress":
-      return (
-        <Clock
-          size={16}
-          className={cn("text-warning/80", className)}
-        />
-      );
-    default:
-      return (
-        <Circle
-          size={16}
-          className={cn("text-tertiary/70", className)}
-        />
-      );
-  }
-};
 
 export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
   const [metaOpen, setMetaOpen] = useState<"tasks" | "files" | null>(null);
@@ -72,9 +44,9 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
   const {
     stream,
     messages,
-    todos,
     files,
     ui,
+    actionPlan,
     setFiles,
     isLoading,
     isThreadLoading,
@@ -219,13 +191,7 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
     });
   }, [messages, interrupt]);
 
-  const groupedTodos = {
-    in_progress: todos.filter((t) => t.status === "in_progress"),
-    pending: todos.filter((t) => t.status === "pending"),
-    completed: todos.filter((t) => t.status === "completed"),
-  };
-
-  const hasTasks = todos.length > 0;
+  const hasTasks = !!actionPlan && actionPlan.steps.length > 0;
   const hasFiles = Object.keys(files).length > 0;
 
   // Parse out any action requests or review configs from the interrupt
@@ -245,8 +211,16 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
     );
   }, [interrupt]);
 
-  const isAskUserQuestionsInterrupt = useMemo(() => {
-    return interrupt?.value === "ask_user_questions";
+  const interruptType = useMemo(() => {
+    const val = interrupt?.value;
+    if (typeof val !== "string") return null;
+    const known = [
+      "ask_user_questions",
+      "submit_action_plan",
+      "request_user_action",
+      "submit_lessons_learned",
+    ];
+    return known.includes(val) ? val : null;
   }, [interrupt]);
 
   return (
@@ -282,10 +256,8 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                     reviewConfigsMap={
                       isLastMessage ? reviewConfigsMap : undefined
                     }
-                    isAskUserQuestionsInterrupt={
-                      isLastMessage
-                        ? isAskUserQuestionsInterrupt
-                        : false
+                    interruptType={
+                      isLastMessage ? interruptType : null
                     }
                     ui={messageUi}
                     stream={stream}
@@ -318,118 +290,102 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
           {(hasTasks || hasFiles) && (
             <div className="flex max-h-72 flex-col overflow-y-auto border-b border-border bg-sidebar empty:hidden">
               {!metaOpen && (
-                <>
-                  {(() => {
-                    const activeTask = todos.find(
-                      (t) => t.status === "in_progress"
-                    );
+                <div className="grid grid-cols-[1fr_auto_auto] items-center">
+                  {hasTasks && actionPlan && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMetaOpen((prev) =>
+                          prev === "tasks" ? null : "tasks"
+                        )
+                      }
+                      className="grid w-full cursor-pointer grid-cols-[auto_auto_1fr] items-center gap-3 px-[18px] py-3 text-left"
+                      aria-expanded={metaOpen === "tasks"}
+                    >
+                      {(() => {
+                        const steps = actionPlan.steps;
+                        const doneCount = steps.filter(
+                          (s) =>
+                            s.status === "completed" || s.status === "skipped"
+                        ).length;
+                        const activeStep = steps.find(
+                          (s) => s.status === "in_progress"
+                        );
+                        const allDone = doneCount === steps.length;
 
-                    const totalTasks = todos.length;
-                    const remainingTasks =
-                      totalTasks - groupedTodos.pending.length;
-                    const isCompleted = totalTasks === remainingTasks;
+                        if (allDone) {
+                          return [
+                            <CheckCircle
+                              key="icon"
+                              size={16}
+                              className="text-success/80"
+                            />,
+                            <span
+                              key="label"
+                              className="ml-[1px] min-w-0 truncate text-sm"
+                            >
+                              All steps completed
+                            </span>,
+                          ];
+                        }
 
-                    const tasksTrigger = (() => {
-                      if (!hasTasks) return null;
-                      return (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMetaOpen((prev) =>
-                              prev === "tasks" ? null : "tasks"
-                            )
-                          }
-                          className="grid w-full cursor-pointer grid-cols-[auto_auto_1fr] items-center gap-3 px-[18px] py-3 text-left"
-                          aria-expanded={metaOpen === "tasks"}
-                        >
-                          {(() => {
-                            if (isCompleted) {
-                              return [
-                                <CheckCircle
-                                  key="icon"
-                                  size={16}
-                                  className="text-success/80"
-                                />,
-                                <span
-                                  key="label"
-                                  className="ml-[1px] min-w-0 truncate text-sm"
-                                >
-                                  All tasks completed
-                                </span>,
-                              ];
-                            }
+                        if (activeStep) {
+                          return [
+                            <Loader2
+                              key="icon"
+                              size={16}
+                              className="animate-spin"
+                            />,
+                            <span
+                              key="label"
+                              className="ml-[1px] min-w-0 truncate text-sm"
+                            >
+                              Step {doneCount + 1} of {steps.length}
+                            </span>,
+                            <span
+                              key="content"
+                              className="min-w-0 gap-2 truncate text-sm text-muted-foreground"
+                            >
+                              {activeStep.title}
+                            </span>,
+                          ];
+                        }
 
-                            if (activeTask != null) {
-                              return [
-                                <div key="icon">
-                                  {getStatusIcon(activeTask.status)}
-                                </div>,
-                                <span
-                                  key="label"
-                                  className="ml-[1px] min-w-0 truncate text-sm"
-                                >
-                                  Task{" "}
-                                  {totalTasks - groupedTodos.pending.length} of{" "}
-                                  {totalTasks}
-                                </span>,
-                                <span
-                                  key="content"
-                                  className="min-w-0 gap-2 truncate text-sm text-muted-foreground"
-                                >
-                                  {activeTask.content}
-                                </span>,
-                              ];
-                            }
-
-                            return [
-                              <Circle
-                                key="icon"
-                                size={16}
-                                className="text-tertiary/70"
-                              />,
-                              <span
-                                key="label"
-                                className="ml-[1px] min-w-0 truncate text-sm"
-                              >
-                                Task {totalTasks - groupedTodos.pending.length}{" "}
-                                of {totalTasks}
-                              </span>,
-                            ];
-                          })()}
-                        </button>
-                      );
-                    })();
-
-                    const filesTrigger = (() => {
-                      if (!hasFiles) return null;
-                      return (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMetaOpen((prev) =>
-                              prev === "files" ? null : "files"
-                            )
-                          }
-                          className="flex flex-shrink-0 cursor-pointer items-center gap-2 px-[18px] py-3 text-left text-sm"
-                          aria-expanded={metaOpen === "files"}
-                        >
-                          <FileIcon size={16} />
-                          Files (State)
-                          <span className="h-4 min-w-4 rounded-full bg-[#2F6868] px-0.5 text-center text-[10px] leading-[16px] text-white">
-                            {Object.keys(files).length}
-                          </span>
-                        </button>
-                      );
-                    })();
-
-                    return (
-                      <div className="grid grid-cols-[1fr_auto_auto] items-center">
-                        {tasksTrigger}
-                        {filesTrigger}
-                      </div>
-                    );
-                  })()}
-                </>
+                        return [
+                          <Circle
+                            key="icon"
+                            size={16}
+                            className="text-tertiary/70"
+                          />,
+                          <span
+                            key="label"
+                            className="ml-[1px] min-w-0 truncate text-sm"
+                          >
+                            Step {doneCount} of {steps.length}
+                          </span>,
+                        ];
+                      })()}
+                    </button>
+                  )}
+                  {hasFiles && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMetaOpen((prev) =>
+                          prev === "files" ? null : "files"
+                        )
+                      }
+                      className="flex flex-shrink-0 cursor-pointer items-center gap-2 px-[18px] py-3 text-left text-sm"
+                      aria-expanded={metaOpen === "files"}
+                    >
+                      <FileIcon size={16} />
+                      Files (State)
+                      <span className="h-4 min-w-4 rounded-full bg-[#2F6868] px-0.5 text-center text-[10px] leading-[16px] text-white">
+                        {Object.keys(files).length}
+                      </span>
+                    </button>
+                  )}
+                </div>
               )}
 
               {metaOpen && (
@@ -476,38 +432,11 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                     ref={tasksContainerRef}
                     className="px-[18px]"
                   >
-                    {metaOpen === "tasks" &&
-                      Object.entries(groupedTodos)
-                        .filter(
-                          ([status, todos]) =>
-                            todos.length > 0 && status !== "completed"
-                        )
-                        .map(([status, todos]) => (
-                          <div
-                            key={status}
-                            className="mb-4"
-                          >
-                            <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-tertiary">
-                              {
-                                {
-                                  pending: "Pending",
-                                  in_progress: "In Progress",
-                                  completed: "Completed",
-                                }[status]
-                              }
-                            </h3>
-                            <div className="grid grid-cols-[auto_1fr] gap-3 rounded-sm p-1 pl-0 text-sm">
-                              {todos.map((todo, index) => (
-                                <Fragment key={`${status}_${todo.id}_${index}`}>
-                                  {getStatusIcon(todo.status, "mt-0.5")}
-                                  <span className="break-words text-inherit">
-                                    {todo.content}
-                                  </span>
-                                </Fragment>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
+                    {metaOpen === "tasks" && actionPlan && (
+                      <div className="mb-4">
+                        <ActionPlanProgress plan={actionPlan} />
+                      </div>
+                    )}
 
                     {metaOpen === "files" && (
                       <div className="mb-6">

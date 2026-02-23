@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
 import { LoadExternalComponent } from "@langchain/langgraph-sdk/react-ui";
 import { ToolApprovalInterrupt } from "@/app/components/ToolApprovalInterrupt";
 import { UserQuestionsInterrupt } from "@/app/components/UserQuestionsInterrupt";
+import { ActionPlanApprovalCard } from "@/app/components/ActionPlanApprovalCard";
+import { UserActionCard } from "@/app/components/UserActionCard";
+import { LessonsLearnedCard } from "@/app/components/LessonsLearnedCard";
 
 const PREVIEW_LINES = 3;
 
@@ -73,7 +76,7 @@ interface ToolCallBoxProps {
   graphId?: string;
   actionRequest?: ActionRequest;
   reviewConfig?: ReviewConfig;
-  isAskUserQuestions?: boolean;
+  interruptType?: string | null;
   onResume?: (value: any) => void;
   isLoading?: boolean;
 }
@@ -86,12 +89,12 @@ export const ToolCallBox = React.memo<ToolCallBoxProps>(
     graphId,
     actionRequest,
     reviewConfig,
-    isAskUserQuestions,
+    interruptType,
     onResume,
     isLoading,
   }) => {
     const [isExpanded, setIsExpanded] = useState(
-      () => !!uiComponent || !!actionRequest || !!isAskUserQuestions
+      () => !!uiComponent || !!actionRequest || !!interruptType
     );
     const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -178,7 +181,7 @@ export const ToolCallBox = React.memo<ToolCallBoxProps>(
     const hasSpecialUI =
       (uiComponent && stream && graphId) ||
       (actionRequest && onResume) ||
-      (isAskUserQuestions && onResume);
+      (interruptType && onResume);
 
     return (
       <div
@@ -275,14 +278,41 @@ export const ToolCallBox = React.memo<ToolCallBoxProps>(
                     }}
                   />
                 </div>
-              ) : isAskUserQuestions && onResume ? (
+              ) : interruptType && onResume ? (
                 <div className="mt-2">
-                  <UserQuestionsInterrupt
-                    context={(args as any).context ?? ""}
-                    questions={(args as any).questions ?? []}
-                    onResume={onResume}
-                    isLoading={isLoading}
-                  />
+                  {interruptType === "ask_user_questions" && (
+                    <UserQuestionsInterrupt
+                      context={(args as any).context ?? ""}
+                      questions={(args as any).questions ?? []}
+                      onResume={onResume}
+                      isLoading={isLoading}
+                    />
+                  )}
+                  {interruptType === "submit_action_plan" && (
+                    <ActionPlanApprovalCard
+                      plan={(args as any).plan ?? { objective: "", classification: "", confidence: "", steps: [], is_approved: false, revision_number: 1 }}
+                      context={(args as any).context ?? ""}
+                      onResume={onResume}
+                      isLoading={isLoading}
+                    />
+                  )}
+                  {interruptType === "request_user_action" && (
+                    <UserActionCard
+                      action={(args as any).action ?? ""}
+                      context={(args as any).context ?? ""}
+                      artifacts={(args as any).artifacts ?? []}
+                      onResume={onResume}
+                      isLoading={isLoading}
+                    />
+                  )}
+                  {interruptType === "submit_lessons_learned" && (
+                    <LessonsLearnedCard
+                      articles={(args as any).articles ?? []}
+                      context={(args as any).context ?? ""}
+                      onResume={onResume}
+                      isLoading={isLoading}
+                    />
+                  )}
                 </div>
               ) : actionRequest && onResume ? (
                 <div className="mt-2">
