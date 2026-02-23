@@ -82,7 +82,7 @@ function StatusFilterItem({
 function ErrorState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center">
-      <p className="text-sm text-red-600">Failed to load investigations</p>
+      <p className="text-sm text-red-600">Failed to load cases</p>
       <p className="mt-1 text-xs text-muted-foreground">{message}</p>
     </div>
   );
@@ -105,7 +105,7 @@ function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center">
       <MessageSquare className="mb-2 h-12 w-12 text-gray-300" />
-      <p className="text-sm text-muted-foreground">No investigations found</p>
+      <p className="text-sm text-muted-foreground">No cases found</p>
     </div>
   );
 }
@@ -210,7 +210,7 @@ export function ThreadList({
     <div className="absolute inset-0 flex flex-col">
       {/* Header with title, filter, and close button */}
       <div className="grid flex-shrink-0 grid-cols-[1fr_auto] items-center gap-3 border-b border-border p-4">
-        <h2 className="text-lg font-semibold tracking-tight">Investigations</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Cases</h2>
         <div className="flex items-center gap-2">
           <Select
             value={statusFilter}
@@ -262,7 +262,7 @@ export function ThreadList({
               size="icon"
               onClick={onClose}
               className="h-8 w-8"
-              aria-label="Close investigations sidebar"
+              aria-label="Close cases sidebar"
             >
               <X className="h-4 w-4" />
             </Button>

@@ -110,9 +110,9 @@ export function NewThreadDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[525px]">
         <DialogHeader>
-          <DialogTitle>New Investigation</DialogTitle>
+          <DialogTitle>New Case</DialogTitle>
           <DialogDescription>
-            Configure the initial input for the new investigation.
+            Configure the initial input for the new case.
           </DialogDescription>
         </DialogHeader>
 
@@ -210,7 +210,7 @@ export function NewThreadDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit}>Create Investigation</Button>
+          <Button onClick={handleSubmit}>Create Case</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

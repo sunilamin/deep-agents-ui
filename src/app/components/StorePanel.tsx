@@ -8,17 +8,14 @@ import {
   ChevronDown,
   File,
   Folder,
-  CheckCircle,
-  Clock,
-  Circle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useClient } from "@/providers/ClientProvider";
-import { useChatContext } from "@/providers/ChatProvider";
-import type { TodoItem } from "@/app/types/types";
+import { ActionPlanProgress } from "@/app/components/ActionPlanProgress";
+import type { ActionPlan } from "@/app/types/types";
 
 interface StorePanelProps {
   threadId: string | null;
@@ -177,24 +174,11 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
-// --- Todo status icon ---
-
-function TodoStatusIcon({ status }: { status: TodoItem["status"] }) {
-  switch (status) {
-    case "completed":
-      return <CheckCircle size={14} className="text-success/80 shrink-0" />;
-    case "in_progress":
-      return <Clock size={14} className="text-warning/80 shrink-0" />;
-    default:
-      return <Circle size={14} className="text-tertiary/70 shrink-0" />;
-  }
-}
-
 // --- Main component ---
 
 export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
   const client = useClient();
-  const { todos } = useChatContext();
+  const [actionPlan, setActionPlan] = useState<ActionPlan | null>(null);
   const [items, setItems] = useState<Array<{ key: string }> | null>(null);
   const [namespace, setNamespace] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -230,17 +214,43 @@ export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
       const ns = [tenantUid, chainId, "filesystem"];
       setNamespace(ns);
 
-      // Paginate through all store items
+      // Paginate through all store items, keeping full items for value extraction
       const PAGE_SIZE = 100;
-      const allItems: Array<{ key: string }> = [];
+      const allFullItems: Array<any> = [];
       let offset = 0;
       while (true) {
         const response = await client.store.searchItems(ns, { limit: PAGE_SIZE, offset });
-        allItems.push(...response.items.map((item) => ({ key: item.key })));
+        allFullItems.push(...response.items);
         if (response.items.length < PAGE_SIZE) break;
         offset += PAGE_SIZE;
       }
-      setItems(allItems);
+      setItems(allFullItems.map((item) => ({ key: item.key })));
+
+      // Extract action plan from search results
+      const planEntry = allFullItems.find(
+        (item) => item.key.endsWith("action_plan.json")
+      );
+      if (planEntry?.value) {
+        try {
+          const val = planEntry.value;
+          // Store wraps file content as { content: [jsonString], created_at, modified_at }
+          let plan: any = null;
+          if (Array.isArray(val.content) && typeof val.content[0] === "string") {
+            plan = JSON.parse(val.content[0]);
+          } else if (val.steps) {
+            plan = val;
+          }
+          if (plan && Array.isArray(plan.steps)) {
+            setActionPlan(plan as ActionPlan);
+          } else {
+            setActionPlan(null);
+          }
+        } catch {
+          setActionPlan(null);
+        }
+      } else {
+        setActionPlan(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -296,48 +306,31 @@ export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
       </div>
 
       {!threadId && (
-        <EmptyState message="Select an investigation to view artifacts" />
+        <EmptyState message="Select a case to view artifacts" />
       )}
 
       {threadId && (
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* Tasks panel */}
+          {/* Action plan panel */}
           <div className="flex flex-shrink-0 flex-col border-b border-border">
             <div className="flex items-center justify-between p-4 pb-2">
               <h2 className="text-lg font-semibold tracking-tight">
                 Plan
-                {todos.length > 0 && (
+                {actionPlan && actionPlan.steps && actionPlan.steps.length > 0 && (
                   <span className="ml-2 text-sm font-normal text-muted-foreground">
-                    {todos.filter((t) => t.status === "completed").length}/{todos.length}
+                    {actionPlan.steps.filter((s) => s.status === "completed" || s.status === "skipped").length}/{actionPlan.steps.length}
                   </span>
                 )}
               </h2>
             </div>
-            {todos.length === 0 ? (
+            {!actionPlan?.steps?.length ? (
               <p className="px-4 pb-3 text-xs text-muted-foreground">
-                No tasks yet
+                No plan yet
               </p>
             ) : (
               <ScrollArea style={{ maxHeight: "30vh" }}>
-                <div className="px-4 pb-3 space-y-1">
-                  {todos.map((todo, i) => (
-                    <div
-                      key={todo.id ?? i}
-                      className="flex items-start gap-2 py-0.5"
-                    >
-                      <TodoStatusIcon status={todo.status} />
-                      <span
-                        className={cn(
-                          "text-xs leading-5 break-words",
-                          todo.status === "completed"
-                            ? "text-muted-foreground line-through"
-                            : "text-foreground"
-                        )}
-                      >
-                        {todo.content}
-                      </span>
-                    </div>
-                  ))}
+                <div className="px-4 pb-3">
+                  <ActionPlanProgress plan={actionPlan} />
                 </div>
               </ScrollArea>
             )}
@@ -356,7 +349,7 @@ export function StorePanel({ threadId, refreshKey, onClose }: StorePanelProps) {
             {loading && <LoadingState />}
             {error && <ErrorState message={error} />}
             {!loading && !error && items?.length === 0 && (
-              <EmptyState message="No artifacts in this investigation" />
+              <EmptyState message="No artifacts in this case" />
             )}
             {!loading && !error && tree && tree.children.size > 0 && (
               <div className="py-1">

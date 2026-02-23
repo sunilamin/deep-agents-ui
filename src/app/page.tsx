@@ -1,26 +1,26 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
-import { useQueryState } from "nuqs";
-import { getConfig, saveConfig, StandaloneConfig } from "@/lib/config";
+import { ChatInterface } from "@/app/components/ChatInterface";
 import { ConfigDialog } from "@/app/components/ConfigDialog";
+import {
+  NewThreadDialog,
+  type NewThreadMetadata,
+} from "@/app/components/NewThreadDialog";
+import { StorePanel } from "@/app/components/StorePanel";
+import { ThreadList } from "@/app/components/ThreadList";
 import { Button } from "@/components/ui/button";
-import { Assistant } from "@langchain/langgraph-sdk";
-import { ClientProvider, useClient } from "@/providers/ClientProvider";
-import { Settings, MessagesSquare, SquarePen, Database } from "lucide-react";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import { ThreadList } from "@/app/components/ThreadList";
+import { getConfig, saveConfig, StandaloneConfig } from "@/lib/config";
 import { ChatProvider } from "@/providers/ChatProvider";
-import { ChatInterface } from "@/app/components/ChatInterface";
-import { StorePanel } from "@/app/components/StorePanel";
-import {
-  NewThreadDialog,
-  type NewThreadMetadata,
-} from "@/app/components/NewThreadDialog";
+import { ClientProvider, useClient } from "@/providers/ClientProvider";
+import { Assistant } from "@langchain/langgraph-sdk";
+import { Database, MessagesSquare, Settings, SquarePen } from "lucide-react";
+import { useQueryState } from "nuqs";
+import { Suspense, useCallback, useEffect, useState } from "react";
 
 interface HomePageInnerProps {
   config: StandaloneConfig;
@@ -130,7 +130,7 @@ function HomePageInner({
         onOpenChange={setNewThreadDialogOpen}
         onSubmit={(metadata) => {
           setPendingInput(metadata);
-          setPendingMessage("run quick review");
+          setPendingMessage("run case");
           setThreadId(null);
         }}
       />
@@ -166,7 +166,7 @@ function HomePageInner({
               onClick={() => setSidebar(sidebar ? null : "1")}
             >
               <MessagesSquare className="mr-2 h-4 w-4" />
-              Investigations
+              Cases
               {interruptCount > 0 && (
                 <span className="ml-2 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] text-destructive-foreground">
                   {interruptCount}
@@ -180,7 +180,7 @@ function HomePageInner({
               className="border-[#2F6868] bg-[#2F6868] text-white hover:bg-[#2F6868]/80"
             >
               <SquarePen className="mr-2 h-4 w-4" />
-              New Investigation
+              New Case
             </Button>
           </div>
         </header>

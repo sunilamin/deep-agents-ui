@@ -9,7 +9,7 @@ import {
 } from "@langchain/langgraph-sdk";
 import { v4 as uuidv4 } from "uuid";
 import type { UseStreamThread } from "@langchain/langgraph-sdk/react";
-import type { TodoItem } from "@/app/types/types";
+import type { TodoItem, ActionPlan, KBArticle } from "@/app/types/types";
 import { useClient } from "@/providers/ClientProvider";
 import { useQueryState } from "nuqs";
 
@@ -23,6 +23,8 @@ export type StateType = {
     page_content?: string;
   };
   ui?: any;
+  action_plan?: ActionPlan;
+  lessons_learned?: KBArticle[];
   metadata?: {
     xdr_env?: string;
     xdr_tenant_uid?: string;
@@ -199,7 +201,7 @@ export function useChat({
     stream.stop();
   }, [stream]);
 
-  // When threadId is null (new investigation) or the stream is still loading
+  // When threadId is null (new case) or the stream is still loading
   // the new thread's state, return empty values so stale data from the
   // previous thread doesn't leak into the UI.
   const threadReady = !!threadId && !stream.isThreadLoading;
@@ -210,6 +212,8 @@ export function useChat({
     files: threadReady ? (stream.values.files ?? {}) : {},
     email: threadReady ? stream.values.email : undefined,
     ui: threadReady ? stream.values.ui : undefined,
+    actionPlan: threadReady ? stream.values.action_plan : undefined,
+    lessonsLearned: threadReady ? stream.values.lessons_learned : undefined,
     setFiles,
     messages: threadReady ? stream.messages : [],
     isLoading: stream.isLoading,
