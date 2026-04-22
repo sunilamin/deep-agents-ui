@@ -14,27 +14,25 @@ import {
   Circle,
   FileIcon,
   Loader2,
+  X,
 } from "lucide-react";
 import { ChatMessage } from "@/app/components/ChatMessage";
-import type {
-  ToolCall,
-  ActionRequest,
-  ReviewConfig,
-} from "@/app/types/types";
+import type { ToolCall } from "@/app/types/types";
 import { Assistant, Message } from "@langchain/langgraph-sdk";
 import { extractStringFromMessageContent } from "@/app/utils/utils";
 import { useChatContext } from "@/providers/ChatProvider";
 import { cn } from "@/lib/utils";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { FilesPopover } from "@/app/components/TasksFilesSidebar";
-import { ActionPlanProgress } from "@/app/components/ActionPlanProgress";
+import { PlanProgress } from "@/app/components/ActionPlanProgress";
 
 interface ChatInterfaceProps {
   assistant: Assistant | null;
+  onClose?: () => void;
 }
 
-export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
-  const [metaOpen, setMetaOpen] = useState<"tasks" | "files" | null>(null);
+export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant, onClose }) => {
+  const [metaOpen, setMetaOpen] = useState<"tasks" | "evidence" | "worklog" | null>(null);
   const tasksContainerRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -53,7 +51,6 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
     interrupt,
     sendMessage,
     stopStream,
-    resumeInterrupt,
   } = useChatContext();
 
   const submitDisabled = isLoading || !assistant;
@@ -192,39 +189,49 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
   }, [messages, interrupt]);
 
   const hasTasks = !!actionPlan && actionPlan.steps.length > 0;
-  const hasFiles = Object.keys(files).length > 0;
 
-  // Parse out any action requests or review configs from the interrupt
-  const actionRequestsMap: Map<string, ActionRequest> | null = useMemo(() => {
-    const actionRequests =
-      interrupt?.value && (interrupt.value as any)["action_requests"];
-    if (!actionRequests) return new Map<string, ActionRequest>();
-    return new Map(actionRequests.map((ar: ActionRequest) => [ar.name, ar]));
-  }, [interrupt]);
+  const evidenceFiles = useMemo(() => {
+    const result: Record<string, string> = {};
+    for (const key of Object.keys(files)) {
+      if (key.startsWith("/case/evidences/")) {
+        result[key] = files[key];
+      }
+    }
+    return result;
+  }, [files]);
 
-  const reviewConfigsMap: Map<string, ReviewConfig> | null = useMemo(() => {
-    const reviewConfigs =
-      interrupt?.value && (interrupt.value as any)["review_configs"];
-    if (!reviewConfigs) return new Map<string, ReviewConfig>();
-    return new Map(
-      reviewConfigs.map((rc: ReviewConfig) => [rc.actionName, rc])
-    );
-  }, [interrupt]);
+  const worklogFiles = useMemo(() => {
+    const result: Record<string, string> = {};
+    for (const key of Object.keys(files)) {
+      if (key.startsWith("/case/worklog/")) {
+        result[key] = files[key];
+      }
+    }
+    return result;
+  }, [files]);
 
-  const interruptType = useMemo(() => {
-    const val = interrupt?.value;
-    if (typeof val !== "string") return null;
-    const known = [
-      "ask_user_questions",
-      "submit_action_plan",
-      "request_user_action",
-      "submit_lessons_learned",
-    ];
-    return known.includes(val) ? val : null;
-  }, [interrupt]);
+  const hasEvidence = Object.keys(evidenceFiles).length > 0;
+  const hasWorklog = Object.keys(worklogFiles).length > 0;
+  const hasFiles = hasEvidence || hasWorklog;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-shrink-0 border-b border-border">
+        <div className="mx-auto max-w-[1024px] px-6 flex items-center justify-between">
+          <h2 className="section-header">Chat</h2>
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="h-8 w-8 flex-shrink-0"
+              aria-label="Close panel"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </div>
       <div
         className="flex flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain"
         ref={scrollRef}
@@ -238,44 +245,25 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
               <p className="text-muted-foreground">Loading...</p>
             </div>
           ) : (
-            <>
-              {processedMessages.map((data, index) => {
-                const messageUi = ui?.filter(
-                  (u: any) => u.metadata?.message_id === data.message.id
-                );
-                const isLastMessage = index === processedMessages.length - 1;
-                return (
+            <div className="relative ml-5 border-l border-border py-2 pr-2">
+              {processedMessages.map((data) => (
                   <ChatMessage
                     key={data.message.id}
                     message={data.message}
                     toolCalls={data.toolCalls}
                     isLoading={isLoading}
-                    actionRequestsMap={
-                      isLastMessage ? actionRequestsMap : undefined
-                    }
-                    reviewConfigsMap={
-                      isLastMessage ? reviewConfigsMap : undefined
-                    }
-                    interruptType={
-                      isLastMessage ? interruptType : null
-                    }
-                    ui={messageUi}
-                    stream={stream}
-                    onResumeInterrupt={resumeInterrupt}
-                    graphId={assistant?.graph_id}
                   />
-                );
-              })}
-              {isLoading && (
-                <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2
-                    size={14}
-                    className="animate-spin"
-                  />
-                  <span>Agent is working…</span>
+              ))}
+              {(isLoading || (processedMessages.length > 0 && processedMessages[processedMessages.length - 1].message.type === "human")) && (
+                <div className="relative pl-5 pb-3">
+                  <div className="absolute -left-[5px] top-[7px] h-[9px] w-[9px] rounded-full border-2 border-[#2F6868] bg-[#2F6868] animate-pulse" />
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Loader2 size={12} className="animate-spin" />
+                    <span>Thinking…</span>
+                  </div>
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>
@@ -367,21 +355,39 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                       })()}
                     </button>
                   )}
-                  {hasFiles && (
+                  {hasEvidence && (
                     <button
                       type="button"
                       onClick={() =>
                         setMetaOpen((prev) =>
-                          prev === "files" ? null : "files"
+                          prev === "evidence" ? null : "evidence"
                         )
                       }
                       className="flex flex-shrink-0 cursor-pointer items-center gap-2 px-[18px] py-3 text-left text-sm"
-                      aria-expanded={metaOpen === "files"}
+                      aria-expanded={metaOpen === "evidence"}
                     >
                       <FileIcon size={16} />
-                      Files (State)
+                      Evidence
                       <span className="h-4 min-w-4 rounded-full bg-[#2F6868] px-0.5 text-center text-[10px] leading-[16px] text-white">
-                        {Object.keys(files).length}
+                        {Object.keys(evidenceFiles).length}
+                      </span>
+                    </button>
+                  )}
+                  {hasWorklog && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMetaOpen((prev) =>
+                          prev === "worklog" ? null : "worklog"
+                        )
+                      }
+                      className="flex flex-shrink-0 cursor-pointer items-center gap-2 px-[18px] py-3 text-left text-sm"
+                      aria-expanded={metaOpen === "worklog"}
+                    >
+                      <FileIcon size={16} />
+                      Worklog
+                      <span className="h-4 min-w-4 rounded-full bg-[#2F6868] px-0.5 text-center text-[10px] leading-[16px] text-white">
+                        {Object.keys(worklogFiles).length}
                       </span>
                     </button>
                   )}
@@ -405,20 +411,37 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                         Tasks
                       </button>
                     )}
-                    {hasFiles && (
+                    {hasEvidence && (
                       <button
                         type="button"
                         className="inline-flex items-center gap-2 py-3 pr-4 first:pl-[18px] aria-expanded:font-semibold"
                         onClick={() =>
                           setMetaOpen((prev) =>
-                            prev === "files" ? null : "files"
+                            prev === "evidence" ? null : "evidence"
                           )
                         }
-                        aria-expanded={metaOpen === "files"}
+                        aria-expanded={metaOpen === "evidence"}
                       >
-                        Files (State)
+                        Evidence
                         <span className="h-4 min-w-4 rounded-full bg-[#2F6868] px-0.5 text-center text-[10px] leading-[16px] text-white">
-                          {Object.keys(files).length}
+                          {Object.keys(evidenceFiles).length}
+                        </span>
+                      </button>
+                    )}
+                    {hasWorklog && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 py-3 pr-4 first:pl-[18px] aria-expanded:font-semibold"
+                        onClick={() =>
+                          setMetaOpen((prev) =>
+                            prev === "worklog" ? null : "worklog"
+                          )
+                        }
+                        aria-expanded={metaOpen === "worklog"}
+                      >
+                        Worklog
+                        <span className="h-4 min-w-4 rounded-full bg-[#2F6868] px-0.5 text-center text-[10px] leading-[16px] text-white">
+                          {Object.keys(worklogFiles).length}
                         </span>
                       </button>
                     )}
@@ -434,14 +457,26 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                   >
                     {metaOpen === "tasks" && actionPlan && (
                       <div className="mb-4">
-                        <ActionPlanProgress plan={actionPlan} />
+                        <PlanProgress plan={actionPlan} />
                       </div>
                     )}
 
-                    {metaOpen === "files" && (
+                    {metaOpen === "evidence" && (
                       <div className="mb-6">
                         <FilesPopover
-                          files={files}
+                          files={evidenceFiles}
+                          setFiles={setFiles}
+                          editDisabled={
+                            isLoading === true || interrupt !== undefined
+                          }
+                        />
+                      </div>
+                    )}
+
+                    {metaOpen === "worklog" && (
+                      <div className="mb-6">
+                        <FilesPopover
+                          files={worklogFiles}
                           setFiles={setFiles}
                           editDisabled={
                             isLoading === true || interrupt !== undefined

@@ -13,10 +13,10 @@ import {
   BoltIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ActionPlan, PlanStep, PlanStepType } from "@/app/types/types";
+import type { Plan, PlanStep, PlanStepType } from "@/app/types/types";
 
-interface ActionPlanProgressProps {
-  plan: ActionPlan;
+interface PlanProgressProps {
+  plan: Plan;
 }
 
 const STEP_TYPE_ICON: Record<PlanStepType, typeof User> = {
@@ -58,7 +58,7 @@ function StepStatusIcon({ status }: { status: PlanStep["status"] }) {
   }
 }
 
-export function ActionPlanProgress({ plan }: ActionPlanProgressProps) {
+export function PlanProgress({ plan }: PlanProgressProps) {
   const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set());
 
   const completedCount = plan.steps.filter(
@@ -80,26 +80,6 @@ export function ActionPlanProgress({ plan }: ActionPlanProgressProps) {
 
   return (
     <div className="space-y-2">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Action Plan Progress
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {doneCount}/{plan.steps.length} steps
-        </span>
-      </div>
-
-      {/* Progress bar */}
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full bg-green-600 transition-all duration-300 dark:bg-green-500"
-          style={{
-            width: `${plan.steps.length > 0 ? (doneCount / plan.steps.length) * 100 : 0}%`,
-          }}
-        />
-      </div>
-
       {/* Steps */}
       <div className="space-y-0.5">
         {plan.steps.map((step, index) => {
@@ -160,6 +140,21 @@ export function ActionPlanProgress({ plan }: ActionPlanProgressProps) {
             </div>
           );
         })}
+      </div>
+
+      {/* Progress */}
+      <div className="space-y-1 pt-1">
+        <span className="text-xs text-muted-foreground">
+          {doneCount}/{plan.steps.length} steps
+        </span>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-green-600 transition-all duration-300 dark:bg-green-500"
+            style={{
+              width: `${plan.steps.length > 0 ? (doneCount / plan.steps.length) * 100 : 0}%`,
+            }}
+          />
+        </div>
       </div>
     </div>
   );

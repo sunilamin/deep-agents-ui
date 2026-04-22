@@ -19,18 +19,18 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MarkdownContent } from "@/app/components/MarkdownContent";
 import type {
-  ActionPlan,
+  Plan,
   PlanStep,
   PlanStepType,
 } from "@/app/types/types";
 
-interface ActionPlanApprovalCardProps {
-  plan: ActionPlan;
-  context: string;
-  onResume: (value: any) => void;
+interface PlanApprovalCardProps {
+  plan: Plan;
+  onResume?: (value: any) => void;
   isLoading?: boolean;
+  username?: string;
+  readOnly?: boolean;
 }
 
 const STEP_TYPE_CONFIG: Record<
@@ -66,12 +66,13 @@ function StepTypeIcon({
   return <Icon size={size} className={config.color} />;
 }
 
-export function ActionPlanApprovalCard({
+export function PlanApprovalCard({
   plan,
-  context,
   onResume,
   isLoading,
-}: ActionPlanApprovalCardProps) {
+  username,
+  readOnly,
+}: PlanApprovalCardProps) {
   const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set());
   const [mode, setMode] = useState<"view" | "edit" | "reject">("view");
   const [feedback, setFeedback] = useState("");
@@ -89,12 +90,12 @@ export function ActionPlanApprovalCard({
   };
 
   const handleApprove = () => {
-    onResume({ action: "approved" });
+    onResume?.({ action: "approved", username });
   };
 
   const handleReject = () => {
     if (mode === "reject") {
-      onResume({ action: "rejected", feedback: feedback.trim() });
+      onResume?.({ action: "rejected", feedback: feedback.trim(), username });
     } else {
       setMode("reject");
     }
@@ -105,7 +106,7 @@ export function ActionPlanApprovalCard({
       ...plan,
       steps: editedSteps.map((s, i) => ({ ...s, step_number: i + 1 })),
     };
-    onResume({ action: "approved", plan: editedPlan });
+    onResume?.({ action: "approved", plan: editedPlan, username });
   };
 
   const updateStep = (index: number, updates: Partial<PlanStep>) => {
@@ -129,7 +130,7 @@ export function ActionPlanApprovalCard({
         title: "",
         description: "",
         rationale: "",
-        artifacts: [],
+        refs: [],
         status: "pending" as const,
       },
     ]);
@@ -162,26 +163,6 @@ export function ActionPlanApprovalCard({
         </span>
       </div>
 
-      {/* Classification + Confidence */}
-      <div className="mb-3 flex flex-wrap gap-2">
-        <span className="rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-          {plan.classification.replace(/_/g, " ")}
-        </span>
-        <span
-          className={cn(
-            "rounded-sm px-2 py-0.5 text-xs font-medium",
-            plan.confidence === "HIGH" &&
-              "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-            plan.confidence === "MEDIUM" &&
-              "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
-            plan.confidence === "LOW" &&
-              "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-          )}
-        >
-          {plan.confidence} confidence
-        </span>
-      </div>
-
       {/* Objective */}
       <div className="mb-3">
         <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -189,18 +170,6 @@ export function ActionPlanApprovalCard({
         </span>
         <p className="mt-1 text-sm text-foreground">{plan.objective}</p>
       </div>
-
-      {/* Context */}
-      {context && (
-        <div className="mb-4 rounded-sm border border-border bg-background p-3">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Context
-          </span>
-          <div className="mt-2 text-sm text-foreground">
-            <MarkdownContent content={context} />
-          </div>
-        </div>
-      )}
 
       {/* Steps */}
       <div className="mb-4">
@@ -350,13 +319,13 @@ export function ActionPlanApprovalCard({
                             {step.rationale}
                           </p>
                         </div>
-                        {(step.artifacts?.length ?? 0) > 0 && (
+                        {(step.refs?.length ?? 0) > 0 && (
                           <div>
                             <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                              Artifacts
+                              References
                             </span>
                             <div className="mt-0.5 space-y-0.5">
-                              {step.artifacts!.map((artifact, i) => (
+                              {step.refs!.map((artifact, i) => (
                                 <p
                                   key={i}
                                   className="font-mono text-xs text-primary"
@@ -376,7 +345,7 @@ export function ActionPlanApprovalCard({
           })}
         </div>
 
-        {mode === "edit" && (
+        {mode === "edit" && !readOnly && (
           <Button
             variant="outline"
             size="sm"
@@ -390,103 +359,107 @@ export function ActionPlanApprovalCard({
         )}
       </div>
 
-      {/* Rejection feedback */}
-      {mode === "reject" && (
-        <div className="mb-4">
-          <label className="mb-1.5 block text-xs font-medium text-foreground">
-            Feedback
-          </label>
-          <Textarea
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            placeholder="Explain what should be changed..."
-            className="text-sm"
-            rows={3}
-            disabled={isLoading}
-          />
-        </div>
-      )}
+      {!readOnly && (
+        <>
+          {/* Rejection feedback */}
+          {mode === "reject" && (
+            <div className="mb-4">
+              <label className="mb-1.5 block text-xs font-medium text-foreground">
+                Feedback
+              </label>
+              <Textarea
+                value={feedback}
+                onChange={(e) => setFeedback(e.target.value)}
+                placeholder="Explain what should be changed..."
+                className="text-sm"
+                rows={3}
+                disabled={isLoading}
+              />
+            </div>
+          )}
 
-      {/* Actions */}
-      <div className="flex flex-wrap gap-2">
-        {mode === "edit" ? (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setMode("view");
-                setEditedSteps(JSON.parse(JSON.stringify(plan.steps)));
-              }}
-              disabled={isLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleSaveEdit}
-              disabled={isLoading}
-              className="bg-green-600 text-white hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
-            >
-              <Check size={14} />
-              {isLoading ? "Saving..." : "Save & Approve"}
-            </Button>
-          </>
-        ) : mode === "reject" ? (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setMode("view");
-                setFeedback("");
-              }}
-              disabled={isLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleReject}
-              disabled={!feedback.trim() || isLoading}
-            >
-              {isLoading ? "Rejecting..." : "Submit Rejection"}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleReject}
-              disabled={isLoading}
-              className="text-destructive hover:bg-destructive/10"
-            >
-              <X size={14} />
-              Reject
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setMode("edit")}
-              disabled={isLoading}
-            >
-              <Pencil size={14} />
-              Edit
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleApprove}
-              disabled={isLoading}
-              className="bg-green-600 text-white hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
-            >
-              <Check size={14} />
-              {isLoading ? "Approving..." : "Approve"}
-            </Button>
-          </>
-        )}
-      </div>
+          {/* Actions */}
+          <div className="flex flex-wrap gap-2">
+            {mode === "edit" ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setMode("view");
+                    setEditedSteps(JSON.parse(JSON.stringify(plan.steps)));
+                  }}
+                  disabled={isLoading}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleSaveEdit}
+                  disabled={isLoading}
+                  className="bg-green-600 text-white hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                >
+                  <Check size={14} />
+                  {isLoading ? "Saving..." : "Save & Approve"}
+                </Button>
+              </>
+            ) : mode === "reject" ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setMode("view");
+                    setFeedback("");
+                  }}
+                  disabled={isLoading}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleReject}
+                  disabled={!feedback.trim() || isLoading}
+                >
+                  {isLoading ? "Rejecting..." : "Submit Rejection"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleReject}
+                  disabled={isLoading}
+                  className="text-destructive hover:bg-destructive/10"
+                >
+                  <X size={14} />
+                  Reject
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMode("edit")}
+                  disabled={isLoading}
+                >
+                  <Pencil size={14} />
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleApprove}
+                  disabled={isLoading}
+                  className="bg-green-600 text-white hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                >
+                  <Check size={14} />
+                  {isLoading ? "Approving..." : "Approve"}
+                </Button>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

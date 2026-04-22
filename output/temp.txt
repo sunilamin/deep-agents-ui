@@ -1,0 +1,6 @@
+
+
+Agent Memory        : Message array in Langgraph
+Case Memory         : vfs /case
+Tenant Memory       : vfs /kb + RAG tool
+Cross-Tenant Memory : TBD

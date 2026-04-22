@@ -13,9 +13,9 @@ import { cn } from "@/lib/utils";
 import { LoadExternalComponent } from "@langchain/langgraph-sdk/react-ui";
 import { ToolApprovalInterrupt } from "@/app/components/ToolApprovalInterrupt";
 import { UserQuestionsInterrupt } from "@/app/components/UserQuestionsInterrupt";
-import { ActionPlanApprovalCard } from "@/app/components/ActionPlanApprovalCard";
+import { PlanApprovalCard } from "@/app/components/ActionPlanApprovalCard";
 import { UserActionCard } from "@/app/components/UserActionCard";
-import { LessonsLearnedCard } from "@/app/components/LessonsLearnedCard";
+import { CloseCaseCard } from "@/app/components/CloseCaseCard";
 
 const PREVIEW_LINES = 3;
 
@@ -280,35 +280,31 @@ export const ToolCallBox = React.memo<ToolCallBoxProps>(
                 </div>
               ) : interruptType && onResume ? (
                 <div className="mt-2">
-                  {interruptType === "ask_user_questions" && (
+                  {interruptType === "ask_analyst_questions" && (
                     <UserQuestionsInterrupt
-                      context={(args as any).context ?? ""}
                       questions={(args as any).questions ?? []}
                       onResume={onResume}
                       isLoading={isLoading}
                     />
                   )}
-                  {interruptType === "submit_action_plan" && (
-                    <ActionPlanApprovalCard
-                      plan={(args as any).plan ?? { objective: "", classification: "", confidence: "", steps: [], is_approved: false, revision_number: 1 }}
-                      context={(args as any).context ?? ""}
+                  {interruptType === "update_plan" && (
+                    <PlanApprovalCard
+                      plan={(args as any).plan ?? { objective: "", steps: [], revision_number: 1 }}
                       onResume={onResume}
                       isLoading={isLoading}
                     />
                   )}
-                  {interruptType === "request_user_action" && (
+                  {interruptType === "request_analyst_action" && (
                     <UserActionCard
                       action={(args as any).action ?? ""}
-                      context={(args as any).context ?? ""}
-                      artifacts={(args as any).artifacts ?? []}
+                      refs={(args as any).refs ?? []}
                       onResume={onResume}
                       isLoading={isLoading}
                     />
                   )}
-                  {interruptType === "submit_lessons_learned" && (
-                    <LessonsLearnedCard
-                      articles={(args as any).articles ?? []}
-                      context={(args as any).context ?? ""}
+                  {interruptType === "close_case" && (
+                    <CloseCaseCard
+                      recommendations={(args as any).recommendations ?? []}
                       onResume={onResume}
                       isLoading={isLoading}
                     />

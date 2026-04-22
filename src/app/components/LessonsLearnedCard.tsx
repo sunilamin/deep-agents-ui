@@ -276,7 +276,7 @@ export function LessonsLearnedCard({
                           <select
                             value={article.priority || "optional"}
                             onChange={(e) =>
-                              updateArticle(index, { priority: e.target.value })
+                              updateArticle(index, { priority: e.target.value as KBArticle["priority"] })
                             }
                             className="w-full rounded-sm border border-border bg-background px-2 py-1 text-xs text-foreground"
                             disabled={isLoading}

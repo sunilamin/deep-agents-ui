@@ -119,10 +119,32 @@ export const TasksFilesSidebar = React.memo<{
   const { isLoading, interrupt } = useChatContext();
   const [tasksOpen, setTasksOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"evidence" | "worklog">("evidence");
+
+  const evidenceFiles = useMemo(() => {
+    const result: Record<string, string> = {};
+    for (const key of Object.keys(files)) {
+      if (key.startsWith("/case/") && !key.startsWith("/case/worklog/")) {
+        result[key] = files[key];
+      }
+    }
+    return result;
+  }, [files]);
+
+  const worklogFiles = useMemo(() => {
+    const result: Record<string, string> = {};
+    for (const key of Object.keys(files)) {
+      if (key.startsWith("/case/worklog/")) {
+        result[key] = files[key];
+      }
+    }
+    return result;
+  }, [files]);
 
   // Track previous counts to detect when content goes from empty to having items
   const prevTodosCount = useRef(todos.length);
-  const prevFilesCount = useRef(Object.keys(files).length);
+  const prevEvidenceCount = useRef(Object.keys(evidenceFiles).length);
+  const prevWorklogCount = useRef(Object.keys(worklogFiles).length);
 
   // Auto-expand when todos go from empty to having content
   useEffect(() => {
@@ -132,14 +154,24 @@ export const TasksFilesSidebar = React.memo<{
     prevTodosCount.current = todos.length;
   }, [todos.length]);
 
-  // Auto-expand when files go from empty to having content
-  const filesCount = Object.keys(files).length;
+  // Auto-expand when evidence or worklog files go from empty to having content
+  const evidenceCount = Object.keys(evidenceFiles).length;
+  const worklogCount = Object.keys(worklogFiles).length;
   useEffect(() => {
-    if (prevFilesCount.current === 0 && filesCount > 0) {
+    if (prevEvidenceCount.current === 0 && evidenceCount > 0) {
       setFilesOpen(true);
+      setActiveTab("evidence");
     }
-    prevFilesCount.current = filesCount;
-  }, [filesCount]);
+    prevEvidenceCount.current = evidenceCount;
+  }, [evidenceCount]);
+
+  useEffect(() => {
+    if (prevWorklogCount.current === 0 && worklogCount > 0) {
+      setFilesOpen(true);
+      setActiveTab("worklog");
+    }
+    prevWorklogCount.current = worklogCount;
+  }, [worklogCount]);
 
   const getStatusIcon = useCallback((status: TodoItem["status"]) => {
     switch (status) {
@@ -236,9 +268,34 @@ export const TasksFilesSidebar = React.memo<{
           )}
 
           <div className="flex items-center justify-between px-3 pb-1.5 pt-2">
-            <span className="text-xs font-semibold tracking-wide text-zinc-600">
-              FILE SYSTEM
-            </span>
+            <div className="flex gap-1">
+              {(["evidence", "worklog"] as const).map((tab) => {
+                const count = tab === "evidence" ? evidenceCount : worklogCount;
+                const isActive = activeTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => {
+                      setActiveTab(tab);
+                      if (!filesOpen) setFilesOpen(true);
+                    }}
+                    className={cn(
+                      "rounded-md px-2 py-0.5 text-xs font-semibold tracking-wide transition-colors",
+                      isActive
+                        ? "bg-muted text-foreground"
+                        : "text-zinc-600 hover:bg-muted/50"
+                    )}
+                  >
+                    {tab === "evidence" ? "Evidence" : "Worklog"}
+                    {count > 0 && (
+                      <span className="ml-1 text-muted-foreground">
+                        ({count})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
             <button
               onClick={() => setFilesOpen((v) => !v)}
               className={cn(
@@ -252,7 +309,7 @@ export const TasksFilesSidebar = React.memo<{
           </div>
           {filesOpen && (
             <FilesPopover
-              files={files}
+              files={activeTab === "evidence" ? evidenceFiles : worklogFiles}
               setFiles={setFiles}
               editDisabled={isLoading === true || interrupt !== undefined}
             />

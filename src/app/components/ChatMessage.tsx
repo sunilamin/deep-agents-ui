@@ -1,33 +1,84 @@
 "use client";
 
-import React, { useMemo, useState, useCallback } from "react";
-import { SubAgentIndicator } from "@/app/components/SubAgentIndicator";
-import { ToolCallBox } from "@/app/components/ToolCallBox";
+import React, { useState } from "react";
 import { MarkdownContent } from "@/app/components/MarkdownContent";
-import type {
-  SubAgent,
-  ToolCall,
-  ActionRequest,
-  ReviewConfig,
-} from "@/app/types/types";
+import type { ToolCall } from "@/app/types/types";
 import { Message } from "@langchain/langgraph-sdk";
-import {
-  extractSubAgentContent,
-  extractStringFromMessageContent,
-} from "@/app/utils/utils";
+import { extractStringFromMessageContent } from "@/app/utils/utils";
 import { cn } from "@/lib/utils";
+import { Sparkles, User, ChevronRight, ChevronDown, HandHelping } from "lucide-react";
+
+const INTERRUPT_TOOL_NAMES = new Set([
+  "classify_case",
+  "update_plan",
+  "ask_analyst_questions",
+  "request_analyst_action",
+  "close_case",
+]);
 
 interface ChatMessageProps {
   message: Message;
   toolCalls: ToolCall[];
   isLoading?: boolean;
-  actionRequestsMap?: Map<string, ActionRequest>;
-  reviewConfigsMap?: Map<string, ReviewConfig>;
-  interruptType?: string | null;
-  ui?: any[];
-  stream?: any;
-  onResumeInterrupt?: (value: any) => void;
-  graphId?: string;
+}
+
+function SimpleToolCall({
+  toolCall,
+}: {
+  toolCall: ToolCall;
+}) {
+  const isInterruptTool = INTERRUPT_TOOL_NAMES.has(toolCall.name);
+  const [expanded, setExpanded] = useState(false);
+  const pending = !toolCall.result && toolCall.status === "pending";
+
+  return (
+    <div className="relative pl-5 pb-3">
+      <div className={cn(
+        "absolute -left-[5px] top-[7px] h-[9px] w-[9px] rounded-full border-2",
+        isInterruptTool
+          ? "border-[#2F6868] bg-[#2F6868]"
+          : "border-muted-foreground/40 bg-background"
+      )} />
+      <button
+        type="button"
+        onClick={() => setExpanded((e) => !e)}
+        className="flex w-full items-center gap-1.5 text-left text-xs"
+      >
+        {expanded ? (
+          <ChevronDown className="h-2.5 w-2.5 flex-shrink-0 text-muted-foreground/50" />
+        ) : (
+          <ChevronRight className="h-2.5 w-2.5 flex-shrink-0 text-muted-foreground/50" />
+        )}
+        {isInterruptTool ? (
+          <>
+            <HandHelping className="h-3 w-3 flex-shrink-0 text-[#2F6868]" />
+            <span className="font-medium text-[#2F6868]">{toolCall.name}</span>
+          </>
+        ) : (
+          <span className="font-medium text-muted-foreground">
+            {toolCall.name}
+            {pending && <span className="ml-1 inline-block animate-pulse">…</span>}
+          </span>
+        )}
+      </button>
+      {expanded && (
+        <div className="mt-1.5 space-y-2">
+          {/* Args */}
+          {toolCall.args && Object.keys(toolCall.args).length > 0 && (
+            <pre className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-[10px] leading-4 text-muted-foreground">
+              {JSON.stringify(toolCall.args, null, 2)}
+            </pre>
+          )}
+          {/* Result */}
+          {toolCall.result && (
+            <pre className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-[10px] leading-4 text-muted-foreground">
+              {typeof toolCall.result === "string" ? toolCall.result : JSON.stringify(toolCall.result, null, 2)}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export const ChatMessage = React.memo<ChatMessageProps>(
@@ -35,171 +86,54 @@ export const ChatMessage = React.memo<ChatMessageProps>(
     message,
     toolCalls,
     isLoading,
-    actionRequestsMap,
-    reviewConfigsMap,
-    interruptType,
-    ui,
-    stream,
-    onResumeInterrupt,
-    graphId,
   }) => {
     const isUser = message.type === "human";
     const messageContent = extractStringFromMessageContent(message);
     const hasContent = messageContent && messageContent.trim() !== "";
     const hasToolCalls = toolCalls.length > 0;
-    const subAgents = useMemo(() => {
-      return toolCalls
-        .filter((toolCall: ToolCall) => {
-          return (
-            toolCall.name === "task" &&
-            toolCall.args["subagent_type"] &&
-            toolCall.args["subagent_type"] !== "" &&
-            toolCall.args["subagent_type"] !== null
-          );
-        })
-        .map((toolCall: ToolCall) => {
-          const subagentType = (toolCall.args as Record<string, unknown>)[
-            "subagent_type"
-          ] as string;
-          return {
-            id: toolCall.id,
-            name: toolCall.name,
-            subAgentName: subagentType,
-            input: toolCall.args,
-            output: toolCall.result ? { result: toolCall.result } : undefined,
-            status: toolCall.status,
-          } as SubAgent;
-        });
-    }, [toolCalls]);
-
-    const [expandedSubAgents, setExpandedSubAgents] = useState<
-      Record<string, boolean>
-    >({});
-    const isSubAgentExpanded = useCallback(
-      (id: string) => expandedSubAgents[id] ?? true,
-      [expandedSubAgents]
-    );
-    const toggleSubAgent = useCallback((id: string) => {
-      setExpandedSubAgents((prev) => ({
-        ...prev,
-        [id]: prev[id] === undefined ? false : !prev[id],
-      }));
-    }, []);
 
     return (
-      <div
-        className={cn(
-          "flex w-full max-w-full overflow-x-hidden",
-          isUser && "flex-row-reverse"
+      <>
+        {/* User message */}
+        {isUser && hasContent && (
+          <div className="relative pl-5 pb-3">
+            <div className="absolute -left-[5px] top-[7px] h-[9px] w-[9px] rounded-full border-2 border-blue-500 bg-blue-500" />
+            <div className="flex items-center gap-1.5">
+              <User className="h-3 w-3 flex-shrink-0 text-blue-500" />
+              <span className="text-xs font-semibold text-blue-500">You</span>
+            </div>
+            <div className="mt-1.5 rounded-md border border-blue-500/20 bg-blue-500/5 px-3 py-2">
+              <p className="whitespace-pre-wrap break-words text-xs text-foreground">
+                {messageContent}
+              </p>
+            </div>
+          </div>
         )}
-      >
-        <div
-          className={cn(
-            "min-w-0 max-w-full",
-            isUser ? "max-w-[70%]" : "w-full"
-          )}
-        >
-          {hasContent && (
-            <div className={cn("relative flex items-end gap-0")}>
-              <div
-                className={cn(
-                  "mt-4 overflow-hidden break-words text-sm font-normal leading-[150%]",
-                  isUser
-                    ? "rounded-xl rounded-br-none border border-border px-3 py-2 text-foreground"
-                    : "text-primary"
-                )}
-                style={
-                  isUser
-                    ? { backgroundColor: "var(--color-user-message-bg)" }
-                    : undefined
-                }
-              >
-                {isUser ? (
-                  <p className="m-0 whitespace-pre-wrap break-words text-sm leading-relaxed">
-                    {messageContent}
-                  </p>
-                ) : hasContent ? (
-                  <MarkdownContent content={messageContent} />
-                ) : null}
+
+        {/* AI text message */}
+        {!isUser && hasContent && (
+          <div className="relative pl-5 pb-3">
+            <div className="absolute -left-[5px] top-[7px] h-[9px] w-[9px] rounded-full border-2 border-[#2F6868] bg-[#2F6868]" />
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 flex-shrink-0 text-[#2F6868]" />
+              <span className="text-xs font-semibold text-[#2F6868]">Helios</span>
+            </div>
+            <div className="mt-1.5 rounded-md border border-[#2F6868]/20 bg-[#2F6868]/5 px-3 py-2">
+              <div className="text-xs">
+                <MarkdownContent content={messageContent} />
               </div>
             </div>
-          )}
-          {hasToolCalls && (
-            <div className="mt-4 flex w-full flex-col">
-              {toolCalls.map((toolCall: ToolCall) => {
-                if (toolCall.name === "task") return null;
-                const toolCallGenUiComponent = ui?.find(
-                  (u) => u.metadata?.tool_call_id === toolCall.id
-                );
-                const actionRequest = actionRequestsMap?.get(toolCall.name);
-                const reviewConfig = reviewConfigsMap?.get(toolCall.name);
-                const toolInterruptType =
-                  interruptType && toolCall.name === interruptType
-                    ? interruptType
-                    : null;
-                return (
-                  <ToolCallBox
-                    key={toolCall.id}
-                    toolCall={toolCall}
-                    uiComponent={toolCallGenUiComponent}
-                    stream={stream}
-                    graphId={graphId}
-                    actionRequest={actionRequest}
-                    reviewConfig={reviewConfig}
-                    interruptType={toolInterruptType}
-                    onResume={onResumeInterrupt}
-                    isLoading={isLoading}
-                  />
-                );
-              })}
-            </div>
-          )}
-          {!isUser && subAgents.length > 0 && (
-            <div className="flex w-fit max-w-full flex-col gap-4">
-              {subAgents.map((subAgent) => (
-                <div
-                  key={subAgent.id}
-                  className="flex w-full flex-col gap-2"
-                >
-                  <div className="flex items-end gap-2">
-                    <div className="w-[calc(100%-100px)]">
-                      <SubAgentIndicator
-                        subAgent={subAgent}
-                        onClick={() => toggleSubAgent(subAgent.id)}
-                        isExpanded={isSubAgentExpanded(subAgent.id)}
-                      />
-                    </div>
-                  </div>
-                  {isSubAgentExpanded(subAgent.id) && (
-                    <div className="w-full max-w-full">
-                      <div className="bg-surface border-border-light rounded-md border p-4">
-                        <h4 className="text-primary/70 mb-2 text-xs font-semibold uppercase tracking-wider">
-                          Input
-                        </h4>
-                        <div className="mb-4">
-                          <MarkdownContent
-                            content={extractSubAgentContent(subAgent.input)}
-                          />
-                        </div>
-                        {subAgent.output && (
-                          <>
-                            <h4 className="text-primary/70 mb-2 text-xs font-semibold uppercase tracking-wider">
-                              Output
-                            </h4>
-                            <MarkdownContent
-                              content={extractSubAgentContent(subAgent.output)}
-                            />
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+
+        {/* Tool calls — simple collapsed entries */}
+        {hasToolCalls && toolCalls.map((toolCall: ToolCall) => (
+          <SimpleToolCall
+            key={toolCall.id}
+            toolCall={toolCall}
+          />
+        ))}
+      </>
     );
   }
 );

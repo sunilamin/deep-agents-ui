@@ -1,5 +1,6 @@
 "use client";
 
+import { CaseBar } from "@/app/components/CaseBar";
 import { ChatInterface } from "@/app/components/ChatInterface";
 import { ConfigDialog } from "@/app/components/ConfigDialog";
 import {
@@ -7,6 +8,7 @@ import {
   type NewThreadMetadata,
 } from "@/app/components/NewThreadDialog";
 import { StorePanel } from "@/app/components/StorePanel";
+import { WorklogPanel } from "@/app/components/WorklogPanel";
 import { ThreadList } from "@/app/components/ThreadList";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,9 +20,44 @@ import { getConfig, saveConfig, StandaloneConfig } from "@/lib/config";
 import { ChatProvider } from "@/providers/ChatProvider";
 import { ClientProvider, useClient } from "@/providers/ClientProvider";
 import { Assistant } from "@langchain/langgraph-sdk";
-import { Database, MessagesSquare, Settings, SquarePen } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessagesSquare, Settings, SquarePen } from "lucide-react";
 import { useQueryState } from "nuqs";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { ImperativePanelHandle } from "react-resizable-panels";
+
+function CollapsedTab({
+  label,
+  collapsed,
+  onExpand,
+  side,
+}: {
+  label: string;
+  collapsed: boolean;
+  onExpand: () => void;
+  side: "left" | "right";
+}) {
+  if (!collapsed) return null;
+  return (
+    <button
+      onClick={onExpand}
+      className="flex h-full w-8 flex-shrink-0 cursor-pointer items-center justify-center border-border bg-sidebar transition-colors hover:bg-accent"
+      style={{
+        borderLeftWidth: side === "right" ? 0 : undefined,
+        borderRightWidth: side === "left" ? 0 : undefined,
+      }}
+      aria-label={`Expand ${label}`}
+    >
+      <span className="text-[11px] font-medium tracking-wider text-muted-foreground [writing-mode:vertical-lr]">
+        {side === "left" ? (
+          <ChevronRight className="mx-auto mb-2 h-3 w-3" />
+        ) : (
+          <ChevronLeft className="mx-auto mb-2 h-3 w-3" />
+        )}
+        {label}
+      </span>
+    </button>
+  );
+}
 
 interface HomePageInnerProps {
   config: StandaloneConfig;
@@ -38,8 +75,6 @@ function HomePageInner({
   const client = useClient();
   const [threadId, setThreadId] = useQueryState("threadId");
   const [sidebar, setSidebar] = useQueryState("sidebar");
-  const [storePanel, setStorePanel] = useQueryState("storePanel");
-
   const [mutateThreads, setMutateThreads] = useState<(() => void) | null>(null);
   const [interruptCount, setInterruptCount] = useState(0);
   const [assistant, setAssistant] = useState<Assistant | null>(null);
@@ -47,6 +82,13 @@ function HomePageInner({
   const [pendingInput, setPendingInput] = useState<NewThreadMetadata | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [artifactsRefreshKey, setArtifactsRefreshKey] = useState(0);
+
+  const chatPanelRef = useRef<ImperativePanelHandle>(null);
+  const worklogPanelRef = useRef<ImperativePanelHandle>(null);
+  const storePanelRef = useRef<ImperativePanelHandle>(null);
+  const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [worklogCollapsed, setWorklogCollapsed] = useState(true);
+  const [storeCollapsed, setStoreCollapsed] = useState(true);
 
   // Refresh artifacts panel whenever the active thread changes
   useEffect(() => {
@@ -153,14 +195,6 @@ function HomePageInner({
               Settings
             </Button>
             <Button
-              variant={storePanel !== "0" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setStorePanel(storePanel !== "0" ? "0" : null)}
-            >
-              <Database className="mr-2 h-4 w-4" />
-              Artifacts
-            </Button>
-            <Button
               variant={sidebar ? "default" : "outline"}
               size="sm"
               onClick={() => setSidebar(sidebar ? null : "1")}
@@ -212,38 +246,106 @@ function HomePageInner({
               </>
             )}
 
-            <ChatProvider
-              activeAssistant={assistant}
-              onHistoryRevalidate={() => mutateThreads?.()}
-              pendingInput={pendingInput}
-              onPendingInputConsumed={() => setPendingInput(null)}
-              pendingMessage={pendingMessage}
-              onPendingMessageConsumed={() => setPendingMessage(null)}
-              onArtifactsChanged={() => setArtifactsRefreshKey((k) => k + 1)}
+            <ResizablePanel
+              id="main-content"
+              order={2}
+              className="relative flex flex-col"
             >
-              <ResizablePanel
-                id="chat"
-                className="relative flex flex-col"
-                order={2}
+              <ChatProvider
+                activeAssistant={assistant}
+                onHistoryRevalidate={() => mutateThreads?.()}
+                pendingInput={pendingInput}
+                onPendingInputConsumed={() => setPendingInput(null)}
+                pendingMessage={pendingMessage}
+                onPendingMessageConsumed={() => setPendingMessage(null)}
+                onArtifactsChanged={() => setArtifactsRefreshKey((k) => k + 1)}
               >
-                <ChatInterface assistant={assistant} />
-              </ResizablePanel>
+                {/* Case bar spanning chat + store */}
+                <CaseBar threadId={threadId} refreshKey={artifactsRefreshKey} />
 
-              {storePanel !== "0" && (
-                <>
-                  <ResizableHandle />
-                  <ResizablePanel
-                    id="store"
-                    order={3}
-                    defaultSize={25}
-                    minSize={15}
-                    className="relative min-w-[300px]"
+                {/* Chat + Worklog + Evidence horizontal split */}
+                <div className="flex-1 overflow-hidden">
+                  <ResizablePanelGroup
+                    direction="horizontal"
+                    autoSaveId="chat-worklog-store"
                   >
-                    <StorePanel threadId={threadId} refreshKey={artifactsRefreshKey} onClose={() => setStorePanel("0")} />
-                  </ResizablePanel>
-                </>
-              )}
-            </ChatProvider>
+                    <ResizablePanel
+                      ref={chatPanelRef}
+                      id="chat"
+                      order={1}
+                      defaultSize={40}
+                      minSize={15}
+                      collapsible
+                      collapsedSize={0}
+                      onCollapse={() => setChatCollapsed(true)}
+                      onExpand={() => setChatCollapsed(false)}
+                      className="relative flex flex-col"
+                    >
+                      <ChatInterface assistant={assistant} onClose={() => chatPanelRef.current?.collapse()} />
+                    </ResizablePanel>
+
+                    <CollapsedTab
+                      label="Chat"
+                      collapsed={chatCollapsed}
+                      onExpand={() => chatPanelRef.current?.expand()}
+                      side="left"
+                    />
+                    <ResizableHandle />
+                    <CollapsedTab
+                      label="Worklog"
+                      collapsed={worklogCollapsed}
+                      onExpand={() => worklogPanelRef.current?.expand()}
+                      side="right"
+                    />
+
+                    <ResizablePanel
+                      ref={worklogPanelRef}
+                      id="worklog"
+                      order={2}
+                      defaultSize={30}
+                      minSize={15}
+                      collapsible
+                      collapsedSize={0}
+                      onCollapse={() => setWorklogCollapsed(true)}
+                      onExpand={() => setWorklogCollapsed(false)}
+                      className="relative"
+                    >
+                      <WorklogPanel
+                        threadId={threadId}
+                        refreshKey={artifactsRefreshKey}
+                        onClose={() => worklogPanelRef.current?.collapse()}
+                      />
+                    </ResizablePanel>
+
+                    <ResizableHandle />
+                    <CollapsedTab
+                      label="Evidence"
+                      collapsed={storeCollapsed}
+                      onExpand={() => storePanelRef.current?.expand()}
+                      side="right"
+                    />
+                    <ResizablePanel
+                      ref={storePanelRef}
+                      id="store"
+                      order={3}
+                      defaultSize={30}
+                      minSize={15}
+                      collapsible
+                      collapsedSize={0}
+                      onCollapse={() => setStoreCollapsed(true)}
+                      onExpand={() => setStoreCollapsed(false)}
+                      className="relative"
+                    >
+                      <StorePanel
+                        threadId={threadId}
+                        refreshKey={artifactsRefreshKey}
+                        onClose={() => storePanelRef.current?.collapse()}
+                      />
+                    </ResizablePanel>
+                  </ResizablePanelGroup>
+                </div>
+              </ChatProvider>
+            </ResizablePanel>
           </ResizablePanelGroup>
         </div>
       </div>

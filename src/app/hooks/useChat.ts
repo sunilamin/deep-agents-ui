@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useStream } from "@langchain/langgraph-sdk/react";
 import {
   type Message,
@@ -9,7 +9,7 @@ import {
 } from "@langchain/langgraph-sdk";
 import { v4 as uuidv4 } from "uuid";
 import type { UseStreamThread } from "@langchain/langgraph-sdk/react";
-import type { TodoItem, ActionPlan, KBArticle } from "@/app/types/types";
+import type { TodoItem, Plan, KBArticle } from "@/app/types/types";
 import { useClient } from "@/providers/ClientProvider";
 import { useQueryState } from "nuqs";
 
@@ -23,7 +23,7 @@ export type StateType = {
     page_content?: string;
   };
   ui?: any;
-  action_plan?: ActionPlan;
+  action_plan?: Plan;
   lessons_learned?: KBArticle[];
   metadata?: {
     xdr_env?: string;
@@ -55,10 +55,13 @@ export function useChat({
   const [threadId, setThreadId] = useQueryState("threadId");
   const client = useClient();
 
+  // Track reconnect trigger to force useStream to re-mount its SSE connection
+  const [reconnectKey, setReconnectKey] = useState(0);
+
   const stream = useStream<StateType>({
     assistantId: activeAssistant?.assistant_id || "",
     client: client ?? undefined,
-    reconnectOnMount: true,
+    reconnectOnMount: reconnectKey >= 0, // always true, but changes trigger re-eval
     threadId: threadId ?? null,
     onThreadId: setThreadId,
     defaultHeaders: { "x-auth-scheme": "langsmith" },
@@ -66,10 +69,39 @@ export function useChat({
     fetchStateHistory: true,
     // Revalidate thread list when stream finishes, errors, or creates new thread
     onFinish: onHistoryRevalidate,
-    onError: onHistoryRevalidate,
+    onError: (err) => {
+      onHistoryRevalidate?.();
+      // Auto-reconnect after error (e.g. server restart)
+      setTimeout(() => setReconnectKey((k) => k + 1), 2000);
+    },
     onCreated: onHistoryRevalidate,
     experimental_thread: thread,
   });
+
+  // Poll for thread status when stream appears idle but thread may still be busy
+  useEffect(() => {
+    if (stream.isLoading || !threadId || !client) return;
+
+    let cancelled = false;
+    const checkThread = async () => {
+      try {
+        const threadState = await client.threads.get(threadId);
+        if (!cancelled && threadState.status === "busy") {
+          // Server has an active run but our SSE dropped — reconnect
+          setReconnectKey((k) => k + 1);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    // Check once after a short delay when stream goes idle
+    const timer = setTimeout(checkThread, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [stream.isLoading, threadId, client]);
 
   const sendMessage = useCallback(
     (content: string) => {

@@ -82,6 +82,32 @@ NEXT_PUBLIC_LANGSMITH_API_KEY  # Optional LangSmith API key (lsv2_* format)
 
 These serve as defaults; users can override them in the UI settings dialog.
 
+## Inspecting Store Files
+
+The LangGraph API (default `http://localhost:2024`) stores case artifacts in a namespaced store. To inspect a file:
+
+1. Find a thread and extract its namespace from state metadata:
+   ```bash
+   curl -s -X POST "http://localhost:2024/threads/search" -H "Content-Type: application/json" -d '{"limit": 1}' | python3 -m json.tool
+   curl -s "http://localhost:2024/threads/<THREAD_ID>/state" | python3 -c "import sys,json; d=json.load(sys.stdin); m=d.get('values',{}).get('metadata',{}); print(m.get('xdr_tenant_uid'), m.get('xdr_chain_id'))"
+   ```
+
+2. List all store items in the namespace:
+   ```bash
+   curl -s -X POST "http://localhost:2024/store/items/search" -H "Content-Type: application/json" \
+     -d '{"namespace_prefix": ["<TENANT_UID>", "<CHAIN_ID>", "filesystem"], "filter": {}, "limit": 200}' \
+     | python3 -c "import sys,json; [print(i['key']) for i in json.load(sys.stdin).get('items',[])]"
+   ```
+
+3. Get a specific item's content from search results:
+   ```bash
+   curl -s -X POST "http://localhost:2024/store/items/search" -H "Content-Type: application/json" \
+     -d '{"namespace_prefix": ["<TENANT_UID>", "<CHAIN_ID>", "filesystem"], "filter": {}, "limit": 200}' \
+     | python3 -c "import sys,json; [print(json.dumps(i,indent=2)) for i in json.load(sys.stdin).get('items',[]) if i['key']=='/case/summary.json']"
+   ```
+
+Store items have `value.content` as a JSON string array. Files live under `/case/` with sub-paths like `metadata.json`, `summary.json`, `evidences/`, `worklog/`.
+
 ## ESLint Configuration
 
 - Unused variables prefixed with `_` are allowed

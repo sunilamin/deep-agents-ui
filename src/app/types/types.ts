@@ -56,7 +56,7 @@ export interface ToolApprovalInterruptData {
   review_configs?: ReviewConfig[];
 }
 
-// === Action Plan types ===
+// === Plan types ===
 
 export type PlanStepType = "agent_action" | "automation" | "user_action";
 
@@ -68,22 +68,56 @@ export interface PlanStep {
   title: string;
   description: string;
   rationale: string;
-  artifacts?: string[];
+  refs: string[];
   automation_name?: string;
   status: PlanStepStatus;
   result?: string;
 }
 
-export interface ActionPlan {
+export interface Plan {
   objective: string;
-  classification: string;
-  confidence: string;
-  steps: PlanStep[];
-  is_approved: boolean;
   revision_number: number;
+  steps: PlanStep[];
 }
 
-// === KB Article types ===
+// === Classification types ===
+
+export type DetectionClassification =
+  | "DECISIVE_TRUE_POSITIVE"
+  | "LIKELY_TRUE_POSITIVE"
+  | "LIKELY_FALSE_POSITIVE"
+  | "DECISIVE_FALSE_POSITIVE";
+
+export type ConfidenceLevel = "LOW" | "MEDIUM" | "HIGH";
+
+export interface ConfidenceFactors {
+  completeness: ConfidenceLevel;
+  threat_intel_quality: ConfidenceLevel;
+  narrative_strength: ConfidenceLevel;
+  behavioral_coherence: ConfidenceLevel;
+}
+
+export interface CaseAnalysis {
+  classification: DetectionClassification;
+  confidence: ConfidenceFactors;
+  statement: string;
+}
+
+export type ObservableClassification = "MALICIOUS" | "SUSPICIOUS" | "BENIGN" | "INCONCLUSIVE";
+
+export interface DetectionAnalysis {
+  classification: DetectionClassification;
+  confidence: ConfidenceFactors;
+  narrative: string;
+}
+
+export interface ObservableAnalysis {
+  classification: ObservableClassification;
+  confidence: ConfidenceFactors;
+  narrative: string;
+}
+
+// === KB Article / Recommendation types ===
 
 export type KBArticleCategory =
   | "detection_tuning"
@@ -98,5 +132,7 @@ export interface KBArticle {
   category: KBArticleCategory;
   content: string;
   related_detections?: string[];
-  priority?: string;
+  priority?: "critical" | "important" | "optional";
 }
+
+export type Recommendation = KBArticle;
